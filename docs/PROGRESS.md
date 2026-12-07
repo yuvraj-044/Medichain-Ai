@@ -1,10 +1,10 @@
 # MediChain AI - Progress Tracker
 
 ## Overall Progress
-- **Phase**: 7 - Intelligent Procurement Planning (Backend Complete)
-- **Completion**: 100% (Phases 0-7 Backend complete)
+- **Phase**: 8 - AI Decision Intelligence & Emergency Simulator (Backend Complete)
+- **Completion**: 100% (Phases 0-8 Backend complete)
 - **Last Updated**: 2026-12-08
-- **Next Milestone**: Phase 6-7 Frontend & Phase 8 Emergency Simulator
+- **Next Milestone**: Phase 6-8 Frontend & Phase 9 Network Map
 
 ---
 
@@ -537,8 +537,164 @@
 - [ ] Purchase order creation
 - [ ] Supplier management
 
-## Phase 8: Emergency Simulator
-**Status**: ⏳ Pending | **Target**: Days 23-25
+## Phase 8: AI Decision Intelligence & Emergency Simulator
+**Status**: ✅ Complete (Backend) | **Target**: Days 23-25 | **Completed**: 2026-12-08
+
+### Part A: AI Decision Assistant (`app/ai/assistant/`)
+
+#### LLM Adapter Pattern (`app/ai/assistant/adapter.py`)
+- [x] Abstract `LLMAdapter` base class with `generate()` and `is_available()`
+- [x] `RuleBasedAdapter` - deterministic fallback, always available
+- [x] `OpenAIAdapter` - OpenAI API integration with error handling
+- [x] `AnthropicAdapter` - Anthropic API integration with error handling
+- [x] Factory function `create_llm_adapter(provider, model, **kwargs)`
+- [x] `LLMProvider` enum: OPENAI, ANTHROPIC, RULE_BASED
+- [x] `LLMResponse` and `LLMMessage` dataclasses
+- [x] Unit tests for all adapters (mocked API clients)
+
+#### Rule-Based Fallback (`app/ai/assistant/fallback.py`)
+- [x] `RuleBasedFallback` - deterministic responses from structured data
+- [x] Intent detection: shortage, demand, expiry, donors, transfers, procurement, inventory
+- [x] `FallbackContextBuilder` - aggregates data from all 6 backend services:
+  - Forecasting service (risk assessments, forecasts)
+  - Redistribution service (donors, recommendations)
+  - Procurement service (recommendations, comparisons)
+  - Inventory service (stock levels, low stock)
+  - Expiry service (expiring batches, risk analysis)
+  - Consumption service (history, trends)
+- [x] Context building methods for each query type
+- [x] `build_full_context()` - comprehensive context for general queries
+- [x] Unit tests for intent detection and fallback responses
+
+#### Assistant Service (`app/ai/assistant/service.py`)
+- [x] `AssistantService` - main coordinator
+- [x] LLM provider selection with availability checking (cached)
+- [x] Automatic fallback to rule-based when LLM unavailable
+- [x] `ask(query, hospital_id, medicine_id, include_context, force_fallback)` - main entry point
+- [x] Structured `AssistantResponse` with sources, confidence, method, provider, model, disclaimer
+- [x] Context injection for LLM (JSON format with citations)
+- [x] Source extraction and citation formatting
+- [x] Suggested questions based on system state
+- [x] Recommendation explanation (`explain_recommendation()`)
+- [x] Convenience methods: `get_shortage_summary()`, `get_expiry_summary()`, `get_transfer_recommendations()`, `get_procurement_recommendations()`
+- [x] Unit tests for service integration
+
+### Part B: What-If Simulation Engine (`app/ai/simulation/`)
+
+#### Scenario Configuration (`app/ai/simulation/scenarios.py`)
+- [x] `ScenarioConfig` - base configuration with serialization
+- [x] `ScenarioType` enum: DEMAND_SURGE, SUPPLY_DISRUPTION, FACILITY_OUTAGE, COMBINED
+- [x] `SurgePattern` enum: IMMEDIATE, GRADUAL, SEASONAL, SPIKE
+- [x] 5 Preset Scenarios (`PresetScenarios`):
+  1. **Sudden Medicine Shortage** - 5x demand for critical medicines, 14 days
+  2. **Expiry Emergency** - Expiring batches across network, 60 days
+  3. **Multiple Hospital Shortages** - Regional disaster, combined surge+outage+transport, 21 days
+  4. **Major Supplier Delay** - 21-day primary supplier disruption, 35 days
+  5. **Sustained Demand Increase** - Pandemic wave 2.5x demand, 60 days
+- [x] Scenario logic classes: `DemandSurgeScenario`, `SupplyDisruptionScenario`, `FacilityOutageScenario`, `CombinedScenario`
+- [x] Multiplicative and additive interaction models for combined scenarios
+- [x] Parameter validation with min/max/allowed values
+- [x] Unit tests for all preset scenarios and logic classes
+
+#### Simulation Runner (`app/ai/simulation/runner.py`)
+- [x] `SimulationRunner` - executes isolated simulations on copied inventory
+- [x] `SimulationEngine` - high-level interface (create_and_run, run_existing, reset_and_rerun)
+- [x] Copy-on-write initialization from production inventory
+- [x] Daily simulation step with:
+  - Facility outage processing
+  - Effective demand calculation (surge, patient transfers)
+  - FEFO inventory consumption
+  - Expiry processing
+  - Transfer arrival processing
+  - Procurement arrival processing
+  - AI recommendations (stockout risk, redistribution, procurement)
+  - Emergency auto-approval for transfers/procurement
+- [x] `SimulationState` - complete isolated state (hospitals, medicines, suppliers, events, transfers, procurement)
+- [x] `HospitalSimState`, `SimBatch` - per-hospital simulation data
+- [x] Event logging (`SimulationEventType`: STOCKOUT, TRANSFER_PROPOSED, TRANSFER_EXECUTED, PROCUREMENT_ORDERED, EXPIRY, FACILITY_OUTAGE_START/END)
+- [x] Donor finding with protected stock validation
+- [x] Supplier selection for emergency procurement
+- [x] Results generation: `SimulationResult` with hospital/medicine details, transfer network, procurement plan, daily snapshots, key findings, action items
+- [x] Reset capability (re-initialize from production)
+- [x] Unit tests for state structures and logic
+
+#### Simulation Comparison (`app/ai/simulation/comparison.py`)
+- [x] `SimulationComparison` - before/after comparison engine
+- [x] `compare_with_baseline()` - scenario vs baseline (pre-crisis)
+- [x] `compare_multiple_runs()` - statistical comparison across independent runs
+- [x] Metrics: total stock, shortage events, days of supply, stockout probability, transfers needed, procurement orders, expiry waste, cost, hospitals at risk
+- [x] Per-hospital and per-medicine comparisons
+- [x] Network-level comparison with risk level change assessment
+- [x] Key insights generation
+- [x] Recommended actions generation
+- [x] Stability assessment (coefficient of variation)
+- [x] Unit tests for comparison logic
+
+#### Simulation Service (`app/services/simulation_service.py`)
+- [x] `SimulationService` - high-level API service
+- [x] Preset scenario management (`get_preset_scenarios()`, `get_preset_scenario()`)
+- [x] Scenario validation (`validate_scenario_config()`)
+- [x] CRUD: `create_scenario()`, `get_scenario()`, `list_scenarios()`, `delete_scenario()`
+- [x] Execution: `run_scenario()`, `create_and_run()`, `run_preset()`, `reset_scenario()`
+- [x] Results: `get_results()`, `compare_with_baseline()`, `compare_multiple_runs()`
+- [x] Status: `get_simulation_status()`, `cancel_simulation()`
+- [x] Baseline extraction from initial state
+
+#### API Schemas (`app/schemas/simulation.py`)
+- [x] Request schemas: `ScenarioConfigRequest`, `RunSimulationRequest`, `RunPresetRequest`, `CompareRequest`, `MultiRunCompareRequest`
+- [x] Response schemas: `ScenarioConfigResponse`, `PresetScenarioResponse`, `ValidationResponse`, `ScenarioResponse`, `ScenarioListResponse`
+- [x] Result schemas: `SimulationResultResponse`, `HospitalSimulationResultResponse`, `MedicineSimulationResultResponse`, `TransferNetworkResultResponse`, `ProcurementResultResponse`, `DailySnapshotResponse`, `ActionItemResponse`
+- [x] Comparison schemas: `SimulationComparisonResponse`, `NetworkComparisonResponse`, `HospitalComparisonResponse`, `MedicineComparisonResponse`, `MetricComparisonResponse`, `MultiRunComparisonResponse`
+- [x] Status schema: `SimulationStatusResponse`
+- [x] Preset detail schema: `PresetScenarioDetailResponse`
+
+#### API Endpoints (`app/api/v1/endpoints/simulation.py`)
+- [x] `GET /simulations/presets` - List all 5 preset scenarios
+- [x] `GET /simulations/presets/{preset_id}` - Get preset with parameter documentation
+- [x] `POST /simulations/presets/validate` - Validate custom scenario config
+- [x] `POST /simulations` - Create custom scenario
+- [x] `GET /simulations` - List scenarios (filterable)
+- [x] `GET /simulations/{scenario_id}` - Get scenario details
+- [x] `DELETE /simulations/{scenario_id}` - Delete scenario
+- [x] `POST /simulations/{scenario_id}/run` - Run existing scenario
+- [x] `POST /simulations/run-preset` - Create and run preset scenario
+- [x] `POST /simulations/{scenario_id}/reset` - Reset and re-run
+- [x] `GET /simulations/{scenario_id}/results` - Get results
+- [x] `POST /simulations/{scenario_id}/compare` - Compare with baseline
+- [x] `POST /simulations/compare-runs` - Compare multiple runs
+- [x] `GET /simulations/{scenario_id}/status` - Get status
+- [x] `POST /simulations/{scenario_id}/cancel` - Cancel running simulation
+
+#### Testing (`backend/tests/test_simulation_scenarios.py`, `backend/tests/test_ai_assistant.py`)
+- [x] All 5 preset scenarios tested (configuration, parameters, logic)
+- [x] Scenario config serialization/deserialization
+- [x] Demand surge patterns (immediate, gradual, seasonal, spike)
+- [x] Supply disruption (complete, partial)
+- [x] Facility outage (status, patient transfer demand)
+- [x] Combined scenario (multiplicative, additive interactions)
+- [x] Simulation comparison (baseline, multi-run)
+- [x] LLM adapters (rule-based, mocked OpenAI, mocked Anthropic)
+- [x] Intent detection (7 categories)
+- [x] Rule-based fallback responses
+- [x] Context builder (all 6 service contexts)
+- [x] Assistant service (integration, convenience methods)
+- [x] All tests use mocked dependencies, no database required
+
+### Frontend - Emergency Simulator
+- [ ] Scenario builder form
+- [ ] Preset selector with descriptions
+- [ ] Running progress indicator
+- [ ] Results dashboard
+- [ ] Hospital comparison table
+- [ ] Medicine impact heatmap
+- [ ] Transfer network Sankey diagram
+- [ ] Daily timeline charts
+- [ ] Export results
+
+### Documentation Updates
+- [x] SIMULATION.md - Updated with implementation details
+- [x] API_CONTRACT.md - Already included simulator endpoints
+- [x] PROGRESS.md - This file updated
 
 ### Models
 - [ ] Simulation model
@@ -697,7 +853,8 @@
 | Week 6 (Phase 5) | Expiry Intelligence | ✅ Complete | - | |
 | Week 7 (Phase 6) | Redistribution Backend | ✅ Complete | - | Completed 2026-12-08 |
 | Week 7 (Phase 7) | Procurement Backend | ✅ Complete | - | Completed 2026-12-08 |
-| Week 8 (Phase 8-9) | Simulator + Map | - | - | |
+| Week 8 (Phase 8) | AI Assistant + Simulator | ✅ Complete | - | Completed 2026-12-08 |
+| Week 8 (Phase 9) | Network Map | - | - | |
 | Week 9 (Phase 10) | Analytics | - | - | |
 | Week 10 (Phase 11) | Polish | - | - | |
 
@@ -720,13 +877,15 @@
 12. ✅ Complete Phase 5 - Medicine Expiry Intelligence (Backend)
 13. ✅ Complete Phase 6 - Smart Resource Redistribution (Backend)
 14. ✅ Complete Phase 7 - Intelligent Procurement Planning (Backend)
+15. ✅ Complete Phase 8 - AI Decision Intelligence & Emergency Simulator (Backend)
 
 ### This Week
 1. Implement Frontend Inventory & Consumption pages
 2. Implement Frontend Forecasting & Expiry pages
 3. Implement Frontend Redistribution pages
 4. Implement Frontend Procurement pages
-5. Begin Phase 8 - Emergency Simulator (Backend)
+5. Implement Frontend Emergency Simulator pages
+6. Begin Phase 9 - Network Map (Backend)
 
 ### Blockers
 *None currently*
