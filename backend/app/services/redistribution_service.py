@@ -702,12 +702,9 @@ class RedistributionService:
                 batch_id=batch_id,
                 movement_type=MovementType.TRANSFER_OUT,
                 quantity=dispatched_qty,
-                quantity_before=old_qty,
-                quantity_after=batch.quantity_on_hand,
                 reference_type=ReferenceType.TRANSFER,
                 reference_id=transfer.id,
-                reason=f"Transfer dispatch to {transfer.to_hospital_id}",
-                notes=notes,
+                notes=f"Transfer dispatch to {transfer.to_hospital_id}. {notes or ''}",
                 performed_by=dispatched_by,
             )
             self.db.add(movement)
@@ -793,12 +790,9 @@ class RedistributionService:
                 batch_id=batch_id,
                 movement_type=MovementType.TRANSFER_IN,
                 quantity=received_qty,
-                quantity_before=old_qty,
-                quantity_after=batch.quantity_on_hand,
                 reference_type=ReferenceType.TRANSFER,
                 reference_id=transfer.id,
-                reason=f"Transfer received from {transfer.from_hospital_id}",
-                notes=f"Condition: {condition}. {notes or ''}",
+                notes=f"Transfer received from {transfer.from_hospital_id}. Condition: {condition}. {notes or ''}",
                 performed_by=received_by,
             )
             self.db.add(movement)
@@ -861,11 +855,9 @@ class RedistributionService:
                             batch_id=item.batch_id,
                             movement_type=MovementType.ADJUSTMENT_IN,
                             quantity=returned_qty,
-                            quantity_before=old_qty,
-                            quantity_after=batch.quantity_on_hand,
                             reference_type=ReferenceType.TRANSFER,
                             reference_id=transfer.id,
-                            reason=f"Transfer cancelled, stock returned: {reason}",
+                            notes=f"Transfer cancelled, stock returned: {reason}",
                         )
                         self.db.add(movement)
 
