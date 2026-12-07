@@ -1,0 +1,1319 @@
+# MediChain AI - API Contract
+
+## Base URL
+- Development: `http://localhost:8000/api/v1`
+- Production: `https://api.medichain.ai/api/v1`
+
+## Authentication
+- **Type**: Bearer Token (JWT)
+- **Header**: `Authorization: Bearer <access_token>`
+- **Refresh**: POST `/auth/refresh` with refresh token in httpOnly cookie
+- **Token Expiry**: Access 8 hours, Refresh 30 days
+
+## Standard Headers
+```
+Content-Type: application/json
+Accept: application/json
+X-Request-ID: <uuid>  (optional, for tracing)
+```
+
+## Standard Response Format
+
+### Success (Single Resource)
+```json
+{
+  "data": { ... },
+  "meta": { "timestamp": "2026-12-07T10:30:00Z" }
+}
+```
+
+### Success (Collection)
+```json
+{
+  "data": [ ... ],
+  "meta": {
+    "page": 1,
+    "size": 20,
+    "total": 100,
+    "pages": 5,
+    "timestamp": "2026-12-07T10:30:00Z"
+  }
+}
+```
+
+### Error Response
+```json
+{
+  "error": "ERROR_CODE",
+  "message": "Human readable description",
+  "details": {
+    "field_name": "Specific error message"
+  },
+  "meta": { "timestamp": "2026-12-07T10:30:00Z", "request_id": "uuid" }
+}
+```
+
+### Error Codes
+| Code | HTTP Status | Description |
+|------|-------------|-------------|
+| VALIDATION_ERROR | 422 | Request validation failed |
+| NOT_FOUND | 404 | Resource not found |
+| UNAUTHORIZED | 401 | Invalid/expired token |
+| FORBIDDEN | 403 | Insufficient permissions |
+| CONFLICT | 409 | Business rule violation |
+| INTERNAL_ERROR | 500 | Server error |
+| SERVICE_UNAVAILABLE | 503 | Dependency unavailable |
+
+## Pagination
+- Query: `?page=1&size=20`
+- Default size: 20, Max: 100
+- Response includes `meta.page`, `meta.size`, `meta.total`, `meta.pages`
+
+## Filtering
+- Exact: `?field=value`
+- In: `?field__in=val1,val2,val3`
+- Range: `?field__gte=10&field__lte=100`
+- Date: `?field__gte=2026-01-01&field__lt=2026-02-01`
+- Null: `?field__isnull=true`
+
+## Sorting
+- `?sort=field` (ascending)
+- `?sort=-field` (descending)
+- Multiple: `?sort=field1,-field2`
+
+## Search
+- `?search=query` (full-text on configured fields)
+
+---
+
+## API Endpoints
+
+### Authentication
+
+#### POST /auth/login
+**Login and get tokens**
+```json
+// Request
+{ "email": "user@hospital.com", "password": "securepassword" }
+
+// Response 200
+{
+  "data": {
+    "access_token": "eyJ...",
+    "token_type": "bearer",
+    "expires_in": 28800,
+    "user": {
+      "id": "uuid",
+      "email": "user@hospital.com",
+      "full_name": "Dr. John Smith",
+      "role": "HOSPITAL_MANAGER",
+      "hospital_id": "uuid",
+      "hospital_name": "City General Hospital"
+    }
+  }
+}
+```
+
+#### POST /auth/refresh
+**Refresh access token** (refresh token in httpOnly cookie)
+```json
+// Response 200
+{
+  "data": {
+    "access_token": "eyJ...",
+    "token_type": "bearer",
+    "expires_in": 28800
+  }
+}
+```
+
+#### POST /auth/logout
+**Logout (revoke refresh token)**
+```json
+// Response 200
+{ "data": { "message": "Logged out successfully" } }
+```
+
+#### GET /auth/me
+**Get current user profile**
+```json
+// Response 200
+{
+  "data": {
+    "id": "uuid",
+    "email": "user@hospital.com",
+    "full_name": "Dr. John Smith",
+    "role": "HOSPITAL_MANAGER",
+    "hospital_id": "uuid",
+    "hospital_name": "City General Hospital",
+    "permissions": ["inventory:read", "inventory:write", "transfers:create"],
+    "created_at": "2026-01-15T10:00:00Z"
+  }
+}
+```
+
+---
+
+### Hospitals
+
+#### GET /hospitals
+**List hospitals** (paginated, filterable)
+```json
+// Query: ?page=1&size=20&search=&hospital_type=GENERAL&is_active=true
+// Response 200
+{
+  "data": [
+    {
+      "id": "uuid",
+      "name": "City General Hospital",
+      "hospital_type": "GENERAL",
+      "address": "123 Main St, City",
+      "latitude": 40.7128,
+      "longitude": -74.0060,
+      "contact_phone": "+1-555-0100",
+      "contact_email": "admin@citygeneral.com",
+      "bed_capacity": 500,
+      "departments": ["Emergency", "ICU", "Surgery", "Pediatrics"],
+      "is_active": true,
+      "inventory_summary": {
+        "total_medicines": 150,
+        "total_batches": 450,
+        "stockout_risk_count": 3,
+        "expiry_risk_count": 5
+      },
+      "created_at": "2026-01-15T10:00:00Z"
+    }
+  ],
+  "meta": { "page": 1, "size": 20, "total": 10, "pages": 1 }
+}
+```
+
+#### POST /hospitals
+**Create hospital** (NETWORK_ADMIN+)
+```json
+// Request
+{
+  "name": "New Hospital",
+  "hospital_type": "GENERAL",
+  "address": "456 Oak Ave",
+  "latitude": 40.7589,
+  "longitude": -73.9851,
+  "contact_phone": "+1-555-0200",
+  "contact_email": "admin@newhospital.com",
+  "bed_capacity": 300,
+  "departments": ["Emergency", "Internal Medicine"]
+}
+
+// Response 201
+{ "data": { ...hospital object... } }
+```
+
+#### GET /hospitals/{id}
+**Get hospital details**
+```json
+// Response 200
+{
+  "data": {
+    "id": "uuid",
+    "name": "City General Hospital",
+    "hospital_type": "GENERAL",
+    "address": "123 Main St",
+    "latitude": 40.7128,
+    "longitude": -74.0060,
+    "contact_phone": "+1-555-0100",
+    "contact_email": "admin@citygeneral.com",
+    "bed_capacity": 500,
+    "departments": ["Emergency", "ICU", "Surgery"],
+    "is_active": true,
+    "safety_stock": { "medicine_uuid": 50 },
+    "procurement_lead_times": { "medicine_uuid": 7 },
+    "created_at": "2026-01-15T10:00:00Z",
+    "updated_at": "2026-06-01T14:30:00Z"
+  }
+}
+```
+
+#### PATCH /hospitals/{id}
+**Update hospital** (NETWORK_ADMIN+)
+```json
+// Request (partial)
+{ "bed_capacity": 550, "contact_phone": "+1-555-0199" }
+
+// Response 200
+{ "data": { ...updated hospital... } }
+```
+
+#### DELETE /hospitals/{id}
+**Deactivate hospital** (NETWORK_ADMIN+)
+```json
+// Response 200
+{ "data": { "message": "Hospital deactivated" } }
+```
+
+---
+
+### Medicines
+
+#### GET /medicines
+**List medicines** (paginated, filterable)
+```json
+// Query: ?page=1&size=20&search=paracetamol&category=ANALGESIC&form=TABLET&is_active=true
+// Response 200
+{
+  "data": [
+    {
+      "id": "uuid",
+      "generic_name": "Paracetamol",
+      "brand_name": "Tylenol",
+      "strength": "500mg",
+      "form": "TABLET",
+      "route": "ORAL",
+      "atc_code": "N02BE01",
+      "category": "ANALGESIC",
+      "storage_temp_min": 15.0,
+      "storage_temp_max": 30.0,
+      "cold_chain": false,
+      "controlled_schedule": "NONE",
+      "is_active": true
+    }
+  ],
+  "meta": { ... }
+}
+```
+
+#### POST /medicines
+**Create medicine** (NETWORK_ADMIN+)
+```json
+// Request
+{
+  "generic_name": "Ibuprofen",
+  "brand_name": "Advil",
+  "strength": "400mg",
+  "form": "TABLET",
+  "route": "ORAL",
+  "atc_code": "M01AE01",
+  "category": "NSAID",
+  "storage_temp_min": 15.0,
+  "storage_temp_max": 30.0,
+  "cold_chain": false,
+  "controlled_schedule": "NONE"
+}
+
+// Response 201
+{ "data": { ...medicine object... } }
+```
+
+#### GET /medicines/{id}
+**Get medicine details**
+
+#### PATCH /medicines/{id}
+**Update medicine** (NETWORK_ADMIN+)
+
+#### DELETE /medicines/{id}
+**Deactivate medicine** (NETWORK_ADMIN+)
+
+---
+
+### Inventory
+
+#### GET /inventory
+**Network-wide inventory overview**
+```json
+// Query: ?hospital_id=&medicine_id=&low_stock=true&expiring_days=30&page=1&size=20
+// Response 200
+{
+  "data": [
+    {
+      "hospital_id": "uuid",
+      "hospital_name": "City General",
+      "medicine_id": "uuid",
+      "medicine_name": "Paracetamol 500mg TABLET",
+      "total_quantity": 500,
+      "available_quantity": 450,
+      "reserved_quantity": 50,
+      "batch_count": 3,
+      "earliest_expiry": "2027-06-15",
+      "days_of_supply": 15.2,
+      "stockout_risk_score": 25,
+      "expiry_risk_score": 10
+    }
+  ],
+  "meta": { ... }
+}
+```
+
+#### GET /inventory/hospitals/{hospital_id}
+**Hospital-specific inventory**
+```json
+// Response 200
+{
+  "data": [
+    {
+      "medicine_id": "uuid",
+      "medicine_name": "Paracetamol 500mg TABLET",
+      "batches": [
+        {
+          "id": "uuid",
+          "batch_number": "BATCH-2026-001",
+          "quantity_on_hand": 200,
+          "quantity_reserved": 0,
+          "expiry_date": "2027-06-15",
+          "manufacture_date": "2026-06-15",
+          "unit_cost": 0.15,
+          "storage_location": "Pharmacy A"
+        }
+      ],
+      "total_quantity": 500,
+      "available_quantity": 450,
+      "reserved_quantity": 50,
+      "days_of_supply": 15.2,
+      "reorder_point": 350,
+      "safety_stock": 100
+    }
+  ],
+  "meta": { ... }
+}
+```
+
+#### GET /inventory/batches/{batch_id}
+**Get batch details**
+
+#### POST /inventory/adjust
+**Adjust inventory** (PHARMACY_STAFF+)
+```json
+// Request
+{
+  "hospital_id": "uuid",
+  "medicine_id": "uuid",
+  "batch_id": "uuid",
+  "quantity": 10,
+  "movement_type": "ADJUSTMENT_IN",
+  "reason": "Physical count correction",
+  "notes": "Found 10 extra units during audit"
+}
+
+// Response 200
+{
+  "data": {
+    "movement_id": "uuid",
+    "new_quantity_on_hand": 210,
+    "new_available_quantity": 210
+  }
+}
+```
+
+#### POST /inventory/reserve
+**Reserve stock**
+```json
+// Request
+{
+  "hospital_id": "uuid",
+  "medicine_id": "uuid",
+  "batch_id": "uuid",
+  "quantity": 20,
+  "reason": "Surgery scheduled",
+  "expires_at": "2026-12-10T18:00:00Z"
+}
+
+// Response 200
+{ "data": { "reservation_id": "uuid", "expires_at": "2026-12-10T18:00:00Z" } }
+```
+
+#### DELETE /inventory/reserve/{reservation_id}
+**Release reservation**
+
+---
+
+### Consumption
+
+#### GET /consumption
+**List consumption records**
+```json
+// Query: ?hospital_id=&medicine_id=&start_date=2026-11-01&end_date=2026-11-30&page=1&size=20
+// Response 200
+{
+  "data": [
+    {
+      "id": "uuid",
+      "hospital_id": "uuid",
+      "hospital_name": "City General",
+      "medicine_id": "uuid",
+      "medicine_name": "Paracetamol 500mg TABLET",
+      "batch_id": "uuid",
+      "batch_number": "BATCH-2026-001",
+      "quantity": 25,
+      "consumption_date": "2026-11-15",
+      "department": "Emergency",
+      "patient_days": 120
+    }
+  ],
+  "meta": { ... }
+}
+```
+
+#### POST /consumption
+**Record consumption** (PHARMACY_STAFF+)
+```json
+// Request
+{
+  "hospital_id": "uuid",
+  "medicine_id": "uuid",
+  "batch_id": "uuid",
+  "quantity": 30,
+  "consumption_date": "2026-12-07",
+  "department": "ICU",
+  "patient_days": 80,
+  "notes": "High usage day"
+}
+
+// Response 201
+{ "data": { "id": "uuid", "message": "Consumption recorded" } }
+```
+
+#### GET /consumption/summary
+**Consumption summary for forecasting**
+```json
+// Query: ?hospital_id=&medicine_id=&days=90
+// Response 200
+{
+  "data": {
+    "hospital_id": "uuid",
+    "medicine_id": "uuid",
+    "period_days": 90,
+    "total_consumed": 2250,
+    "average_daily": 25.0,
+    "std_daily": 5.2,
+    "min_daily": 10,
+    "max_daily": 45,
+    "daily_series": [20, 25, 30, ...],  // Last 90 days
+    "department_breakdown": {
+      "Emergency": 800,
+      "ICU": 600,
+      "General": 850
+    }
+  }
+}
+```
+
+---
+
+### Forecasting
+
+#### GET /forecasting/hospitals/{hospital_id}/medicines/{medicine_id}
+**Get stockout forecast**
+```json
+// Query: ?horizon=30&model=ensemble
+// Response 200
+{
+  "data": {
+    "hospital_id": "uuid",
+    "hospital_name": "City General",
+    "medicine_id": "uuid",
+    "medicine_name": "Paracetamol 500mg TABLET",
+    "current_stock": 500,
+    "available_stock": 450,
+    "safety_stock": 100,
+    "forecast": {
+      "horizon_days": 30,
+      "model": "ensemble",
+      "daily_predictions": [25.2, 24.8, 25.5, ...],
+      "lower_bound": [20.1, 19.5, 20.3, ...],
+      "upper_bound": [30.3, 30.1, 30.7, ...],
+      "total_predicted_demand": 750,
+      "mae": 2.1,
+      "confidence": 0.85
+    },
+    "days_of_supply": 15.2,
+    "stockout_probability": 0.15,
+    "risk_score": 35,
+    "risk_level": "LOW",
+    "recommended_action": "MONITOR",
+    "explanation": "Forecast for Paracetamol 500mg TABLET at City General...",
+    "generated_at": "2026-12-07T10:30:00Z"
+  }
+}
+```
+
+#### GET /forecasting/network
+**Network-wide forecast summary**
+```json
+// Query: ?horizon=30&risk_threshold=40
+// Response 200
+{
+  "data": [
+    {
+      "hospital_id": "uuid",
+      "hospital_name": "City General",
+      "medicine_id": "uuid",
+      "medicine_name": "Insulin Glargine 100U/mL INJECTION",
+      "current_stock": 20,
+      "days_of_supply": 4.5,
+      "risk_score": 85,
+      "risk_level": "CRITICAL",
+      "recommended_action": "IMMEDIATE_TRANSFER"
+    }
+  ],
+  "meta": { ... }
+}
+```
+
+#### POST /forecasting/evaluate
+**Evaluate forecast models on historical data** (NETWORK_ADMIN+)
+```json
+// Request
+{ "hospital_id": "uuid", "medicine_id": "uuid", "holdout_days": 30 }
+
+// Response 200
+{
+  "data": {
+    "sma": { "mae": 3.2, "rmse": 4.1, "mape": 18.5 },
+    "wma": { "mae": 2.8, "rmse": 3.5, "mape": 15.2 },
+    "holt_winters": { "mae": 2.1, "rmse": 2.9, "mape": 12.1 },
+    "ensemble": { "mae": 1.9, "rmse": 2.5, "mape": 10.8 },
+    "best_model": "ensemble",
+    "evaluation_period": "2026-11-01 to 2026-11-30"
+  }
+}
+```
+
+---
+
+### Expiry
+
+#### GET /expiry
+**Network-wide expiry risks**
+```json
+// Query: ?days=90&risk_level=HIGH&page=1&size=20
+// Response 200
+{
+  "data": [
+    {
+      "hospital_id": "uuid",
+      "hospital_name": "City General",
+      "medicine_id": "uuid",
+      "medicine_name": "Epinephrine 1mg/mL INJECTION",
+      "batch_id": "uuid",
+      "batch_number": "BATCH-2025-045",
+      "quantity": 50,
+      "expiry_date": "2027-01-15",
+      "days_to_expiry": 39,
+      "risk_level": "HIGH",
+      "unit_cost": 12.50,
+      "expiring_value": 625.00,
+      "fefo_position": 1
+    }
+  ],
+  "meta": { ... }
+}
+```
+
+#### GET /expiry/hospitals/{hospital_id}
+**Hospital-specific expiry analysis**
+```json
+// Response 200
+{
+  "data": {
+    "hospital_id": "uuid",
+    "hospital_name": "City General",
+    "total_batches": 450,
+    "expired_batches": 2,
+    "expiring_30_days": 5,
+    "expiring_60_days": 12,
+    "expiring_90_days": 25,
+    "total_expiring_value": 15750.00,
+    "risk_score": 35,
+    "batches_at_risk": [...],
+    "fefo_consumption_order": ["batch_uuid_1", "batch_uuid_2", ...]
+  }
+}
+```
+
+---
+
+### Redistribution (Transfers)
+
+#### GET /transfers
+**List transfers** (paginated, filterable)
+```json
+// Query: ?status=PENDING_APPROVAL&from_hospital_id=&to_hospital_id=&page=1&size=20
+// Response 200
+{
+  "data": [
+    {
+      "id": "uuid",
+      "proposal_id": "uuid",
+      "from_hospital_id": "uuid",
+      "from_hospital_name": "Regional Medical Center",
+      "to_hospital_id": "uuid",
+      "to_hospital_name": "City General Hospital",
+      "status": "PENDING_APPROVAL",
+      "priority": "HIGH",
+      "items": [
+        {
+          "medicine_id": "uuid",
+          "medicine_name": "Paracetamol 500mg TABLET",
+          "proposed_quantity": 35,
+          "batches": [
+            { "batch_id": "uuid", "batch_number": "BATCH-2026-001", "quantity": 35, "expiry_date": "2027-06-15" }
+          ]
+        }
+      ],
+      "total_quantity": 35,
+      "transport_hours": 2.5,
+      "estimated_cost": 75.00,
+      "requested_by": "uuid",
+      "requested_at": "2026-12-07T09:00:00Z",
+      "approved_by": null,
+      "approved_at": null
+    }
+  ],
+  "meta": { ... }
+}
+```
+
+#### POST /transfers
+**Create transfer proposal** (HOSPITAL_MANAGER+ as donor, NETWORK_ADMIN as any)
+```json
+// Request
+{
+  "from_hospital_id": "uuid",
+  "to_hospital_id": "uuid",
+  "items": [
+    {
+      "medicine_id": "uuid",
+      "batch_id": "uuid",
+      "proposed_quantity": 35
+    }
+  ],
+  "priority": "HIGH",
+  "notes": "Urgent need at City General"
+}
+
+// Response 201
+{
+  "data": {
+    "id": "uuid",
+    "status": "PENDING_APPROVAL",
+    "validation": {
+      "is_valid": true,
+      "errors": [],
+      "warnings": ["Donor will have 12 days of supply remaining"]
+    },
+    "message": "Transfer proposal created, pending approval"
+  }
+}
+```
+
+#### GET /transfers/{id}
+**Get transfer details**
+```json
+// Response 200
+{
+  "data": {
+    "id": "uuid",
+    "from_hospital_id": "uuid",
+    "to_hospital_id": "uuid",
+    "status": "APPROVED",
+    "priority": "HIGH",
+    "items": [...],
+    "validation_result": { "is_valid": true, "errors": [], "warnings": [] },
+    "requested_by": "uuid",
+    "approved_by": "uuid",
+    "dispatched_by": null,
+    "received_by": null,
+    "requested_at": "2026-12-07T09:00:00Z",
+    "approved_at": "2026-12-07T10:30:00Z",
+    "dispatched_at": null,
+    "received_at": null,
+    "transport_hours": 2.5,
+    "estimated_arrival": "2026-12-07T13:00:00Z"
+  }
+}
+```
+
+#### POST /transfers/{id}/approve
+**Approve transfer** (NETWORK_ADMIN)
+```json
+// Request (empty body)
+// Response 200
+{
+  "data": {
+    "id": "uuid",
+    "status": "APPROVED",
+    "approved_by": "uuid",
+    "approved_at": "2026-12-07T10:30:00Z",
+    "message": "Transfer approved, ready for dispatch"
+  }
+}
+```
+
+#### POST /transfers/{id}/reject
+**Reject transfer** (NETWORK_ADMIN)
+```json
+// Request
+{ "rejection_reason": "Donor stock too low after recent consumption" }
+
+// Response 200
+{ "data": { "id": "uuid", "status": "REJECTED", "rejection_reason": "..." } }
+```
+
+#### POST /transfers/{id}/dispatch
+**Dispatch transfer** (PHARMACY_STAFF at donor hospital)
+```json
+// Request
+{
+  "dispatched_items": [
+    { "item_id": "uuid", "batch_id": "uuid", "dispatched_quantity": 35 }
+  ],
+  "transport_hours": 2.5,
+  "notes": "Dispatched via refrigerated van"
+}
+
+// Response 200
+{
+  "data": {
+    "id": "uuid",
+    "status": "DISPATCHED",
+    "dispatched_by": "uuid",
+    "dispatched_at": "2026-12-07T11:00:00Z",
+    "estimated_arrival": "2026-12-07T13:30:00Z"
+  }
+}
+```
+
+#### POST /transfers/{id}/receive
+**Receive transfer** (PHARMACY_STAFF at recipient hospital)
+```json
+// Request
+{
+  "received_items": [
+    { "item_id": "uuid", "batch_id": "uuid", "received_quantity": 35, "condition": "GOOD" }
+  ],
+  "notes": "Received in good condition, verified batch numbers"
+}
+
+// Response 200
+{
+  "data": {
+    "id": "uuid",
+    "status": "RECEIVED",
+    "received_by": "uuid",
+    "received_at": "2026-12-07T13:30:00Z",
+    "message": "Transfer completed successfully"
+  }
+}
+```
+
+#### POST /transfers/{id}/cancel
+**Cancel transfer** (requester or NETWORK_ADMIN)
+
+---
+
+### Redistribution - Smart Recommendations
+
+#### GET /redistribution/recommendations
+**Get AI transfer recommendations**
+```json
+// Query: ?medicine_id=&risk_threshold=40
+// Response 200
+{
+  "data": [
+    {
+      "medicine_id": "uuid",
+      "medicine_name": "Paracetamol 500mg TABLET",
+      "donor": {
+        "hospital_id": "uuid",
+        "hospital_name": "Regional Medical Center",
+        "available_stock": 100,
+        "transferable_stock": 60,
+        "daily_demand": 4
+      },
+      "recipient": {
+        "hospital_id": "uuid",
+        "hospital_name": "City General Hospital",
+        "current_stock": 10,
+        "required_qty": 35,
+        "risk_score": 85,
+        "daily_demand": 5
+      },
+      "proposed_transfer_qty": 35,
+      "batches": [
+        { "batch_id": "uuid", "batch_number": "BATCH-2026-001", "quantity": 35, "expiry_date": "2027-06-15" }
+      ],
+      "transport_hours": 2.5,
+      "estimated_cost": 75.00,
+      "validation": { "is_valid": true, "errors": [], "warnings": [] },
+      "rationale": "Recipient has CRITICAL stockout risk (85/100) with 2 days supply. Donor has 60 transferable units after protecting 7-day supply. Transfer 35 units covers 7-day lead time + safety stock.",
+      "priority": "CRITICAL"
+    }
+  ],
+  "meta": { ... }
+}
+```
+
+#### POST /redistribution/validate
+**Validate a transfer proposal before creation**
+```json
+// Request
+{
+  "from_hospital_id": "uuid",
+  "to_hospital_id": "uuid",
+  "items": [{ "medicine_id": "uuid", "batch_id": "uuid", "proposed_quantity": 35 }]
+}
+
+// Response 200
+{
+  "data": {
+    "is_valid": true,
+    "errors": [],
+    "warnings": ["Donor will have 12 days of supply remaining"],
+    "donor_remaining_stock": 65,
+    "donor_protected_requirement": 48,
+    "recipient_days_of_supply_after": 15
+  }
+}
+```
+
+---
+
+### Procurement
+
+#### GET /procurement
+**List procurement orders**
+```json
+// Query: ?hospital_id=&status=PLANNED&page=1&size=20
+// Response 200
+{
+  "data": [
+    {
+      "id": "uuid",
+      "hospital_id": "uuid",
+      "hospital_name": "City General",
+      "medicine_id": "uuid",
+      "medicine_name": "Insulin Glargine 100U/mL INJECTION",
+      "suggested_quantity": 200,
+      "approved_quantity": null,
+      "unit_cost": 45.00,
+      "total_cost": 9000.00,
+      "expected_delivery_date": "2026-12-20",
+      "status": "PLANNED",
+      "priority": "CRITICAL",
+      "supplier_id": "uuid",
+      "supplier_name": "PharmaCorp"
+    }
+  ],
+  "meta": { ... }
+}
+```
+
+#### POST /procurement
+**Create procurement order** (HOSPITAL_MANAGER+)
+```json
+// Request
+{
+  "hospital_id": "uuid",
+  "medicine_id": "uuid",
+  "suggested_quantity": 200,
+  "supplier_id": "uuid",
+  "expected_delivery_date": "2026-12-20",
+  "priority": "HIGH"
+}
+
+// Response 201
+{ "data": { ...procurement object... } }
+```
+
+#### GET /procurement/plan
+**Generate AI procurement plan**
+```json
+// Query: ?hospital_ids=uuid1,uuid2&horizon_days=90
+// Response 200
+{
+  "data": {
+    "items": [
+      {
+        "hospital_id": "uuid",
+        "hospital_name": "City General",
+        "medicine_id": "uuid",
+        "medicine_name": "Insulin Glargine 100U/mL INJECTION",
+        "current_stock": 20,
+        "projected_demand": 450,
+        "reorder_point": 150,
+        "suggested_quantity": 500,
+        "eoq": 400,
+        "lead_time_days": 7,
+        "unit_cost": 45.00,
+        "total_cost": 22500.00,
+        "priority": "CRITICAL",
+        "supplier_id": "uuid",
+        "supplier_name": "PharmaCorp"
+      }
+    ],
+    "total_estimated_cost": 150000.00,
+    "by_supplier": {
+      "PharmaCorp": { "items": 15, "total_cost": 80000 },
+      "MedSupply": { "items": 8, "total_cost": 45000 }
+    },
+    "generated_at": "2026-12-07T10:30:00Z"
+  }
+}
+```
+
+---
+
+### Simulator
+
+#### POST /simulator/scenarios
+**Create emergency scenario**
+```json
+// Request
+{
+  "name": "Pandemic Surge - 3x Demand",
+  "description": "Simulate 3x demand for 30 days across all hospitals",
+  "config": {
+    "type": "DEMAND_SURGE",
+    "duration_days": 30,
+    "demand_multiplier": 3.0,
+    "affected_hospitals": "ALL",
+    "affected_medicines": ["ANTIVIRAL", "ANTIBIOTIC", "RESPIRATORY"],
+    "supply_disruption": {
+      "supplier_ids": ["uuid1"],
+      "disruption_days": 14
+    }
+  }
+}
+
+// Response 201
+{
+  "data": {
+    "id": "uuid",
+    "name": "Pandemic Surge - 3x Demand",
+    "status": "CREATED",
+    "created_at": "2026-12-07T10:30:00Z"
+  }
+}
+```
+
+#### POST /simulator/scenarios/{id}/run
+**Run simulation**
+```json
+// Response 202 (async)
+{
+  "data": {
+    "scenario_id": "uuid",
+    "status": "RUNNING",
+    "message": "Simulation started, check status endpoint"
+  }
+}
+```
+
+#### GET /simulator/scenarios/{id}
+**Get simulation status/results**
+```json
+// Response 200
+{
+  "data": {
+    "id": "uuid",
+    "name": "Pandemic Surge",
+    "status": "COMPLETED",
+    "config": { ... },
+    "results_summary": {
+      "total_hospitals": 10,
+      "medicines_affected": 25,
+      "projected_stockouts": 45,
+      "critical_gaps": 12,
+      "recommended_transfers": 28,
+      "emergency_procurement_needed": 15,
+      "estimated_cost": 250000
+    },
+    "hospital_results": [
+      {
+        "hospital_id": "uuid",
+        "hospital_name": "City General",
+        "medicine_results": [
+          {
+            "medicine_id": "uuid",
+            "medicine_name": "Remdesivir 100mg INJECTION",
+            "initial_stock": 50,
+            "final_stock": -120,  // Negative = shortage
+            "peak_shortage": 150,
+            "days_negative": 18,
+            "transfers_received": 80,
+            "procurement_received": 100
+          }
+        ]
+      }
+    ],
+    "started_at": "2026-12-07T10:30:00Z",
+    "completed_at": "2026-12-07T10:31:15Z",
+    "duration_seconds": 75
+  }
+}
+```
+
+#### DELETE /simulator/scenarios/{id}
+**Delete/Cancel scenario**
+
+---
+
+### Network Map
+
+#### GET /network-map/hospitals
+**Hospitals with geo data for map**
+```json
+// Query: ?medicine_id=&risk_level=CRITICAL
+// Response 200
+{
+  "data": [
+    {
+      "id": "uuid",
+      "name": "City General Hospital",
+      "latitude": 40.7128,
+      "longitude": -74.0060,
+      "hospital_type": "GENERAL",
+      "bed_capacity": 500,
+      "status": "NORMAL",  // NORMAL, WARNING, CRITICAL
+      "metrics": {
+        "total_medicines": 150,
+        "stockout_risk_count": 2,
+        "expiry_risk_count": 3,
+        "transfer_outgoing": 1,
+        "transfer_incoming": 0
+      }
+    }
+  ]
+}
+```
+
+#### GET /network-map/transfers
+**Active transfers for map visualization**
+```json
+// Response 200
+{
+  "data": [
+    {
+      "id": "uuid",
+      "from_hospital": { "id": "uuid", "name": "Regional Medical", "lat": 40.75, "lon": -73.98 },
+      "to_hospital": { "id": "uuid", "name": "City General", "lat": 40.71, "lon": -74.01 },
+      "status": "IN_TRANSIT",
+      "medicine_name": "Paracetamol 500mg TABLET",
+      "quantity": 35,
+      "progress": 0.6,  // 0-1
+      "estimated_arrival": "2026-12-07T13:30:00Z"
+    }
+  ]
+}
+```
+
+#### GET /network-map/distance-matrix
+**Precomputed distances between hospitals**
+```json
+// Response 200
+{
+  "data": {
+    "hospitals": [
+      { "id": "uuid", "name": "Hospital A", "lat": 40.71, "lon": -74.01 },
+      { "id": "uuid", "name": "Hospital B", "lat": 40.75, "lon": -73.98 }
+    ],
+    "matrix": {
+      "hospital_a_id": {
+        "hospital_b_id": { "distance_km": 8.5, "duration_minutes": 25 }
+      }
+    }
+  }
+}
+```
+
+---
+
+### Analytics
+
+#### GET /analytics/dashboard
+**Dashboard KPIs**
+```json
+// Response 200
+{
+  "data": {
+    "overview": {
+      "total_hospitals": 10,
+      "total_medicines": 250,
+      "total_batches": 2500,
+      "total_inventory_value": 2500000
+    },
+    "risks": {
+      "critical_stockouts": 3,
+      "high_stockouts": 7,
+      "expiring_30_days": 15,
+      "expiring_value": 45000
+    },
+    "transfers": {
+      "pending_approval": 5,
+      "in_transit": 3,
+      "completed_this_month": 42,
+      "completion_rate": 0.92
+    },
+    "forecast_accuracy": {
+      "mae": 2.1,
+      "mape": 12.5,
+      "within_pi": 0.91
+    },
+    "procurement": {
+      "pending_orders": 12,
+      "orders_this_month": 28,
+      "budget_utilization": 0.68
+    }
+  }
+}
+```
+
+#### GET /analytics/trends
+**Consumption/inventory trends**
+```json
+// Query: ?hospital_id=&medicine_id=&metric=consumption&days=90
+// Response 200
+{
+  "data": {
+    "metric": "consumption",
+    "period_days": 90,
+    "data_points": [
+      { "date": "2026-09-01", "value": 22.5 },
+      { "date": "2026-09-02", "value": 24.1 }
+    ],
+    "summary": { "avg": 25.2, "min": 10, "max": 45, "trend": "STABLE" }
+  }
+}
+```
+
+#### GET /analytics/reports/stockout-risk
+**Stockout risk report**
+
+#### GET /analytics/reports/expiry
+**Expiry report**
+
+#### GET /analytics/reports/transfers
+**Transfer efficiency report**
+
+#### POST /analytics/export
+**Export report as CSV/Excel**
+```json
+// Request
+{ "report_type": "stockout_risk", "format": "csv", "filters": { "hospital_id": "uuid" } }
+
+// Response 200
+{ "data": { "download_url": "/api/v1/analytics/download/uuid", "expires_at": "2026-12-07T11:30:00Z" } }
+```
+
+---
+
+### Imports/Exports
+
+#### POST /imports/inventory
+**Import inventory from CSV**
+```json
+// Multipart form: file=@inventory.csv
+// CSV columns: hospital_name, medicine_generic_name, strength, form, batch_number, quantity, expiry_date, unit_cost
+
+// Response 202
+{
+  "data": {
+    "import_id": "uuid",
+    "status": "PROCESSING",
+    "message": "Import started, check status endpoint"
+  }
+}
+```
+
+#### GET /imports/{import_id}
+**Get import status**
+```json
+// Response 200
+{
+  "data": {
+    "id": "uuid",
+    "status": "COMPLETED",
+    "total_rows": 500,
+    "successful": 495,
+    "failed": 5,
+    "errors": [
+      { "row": 123, "error": "Medicine not found: InvalidName 500mg TABLET" }
+    ],
+    "completed_at": "2026-12-07T10:35:00Z"
+  }
+}
+```
+
+#### GET /exports/inventory
+**Export inventory to CSV**
+```json
+// Query: ?hospital_id=&format=csv
+// Response: CSV file download
+```
+
+---
+
+### Alerts
+
+#### GET /alerts
+**List alerts**
+```json
+// Query: ?is_read=false&severity=CRITICAL&page=1&size=20
+// Response 200
+{
+  "data": [
+    {
+      "id": "uuid",
+      "hospital_id": "uuid",
+      "hospital_name": "City General",
+      "medicine_id": "uuid",
+      "medicine_name": "Insulin Glargine",
+      "alert_type": "STOCKOUT_RISK",
+      "severity": "CRITICAL",
+      "title": "Critical stockout risk: Insulin Glargine",
+      "message": "Only 2 days of supply remaining. Immediate action required.",
+      "metadata": { "days_of_supply": 2, "risk_score": 95 },
+      "is_read": false,
+      "created_at": "2026-12-07T08:00:00Z"
+    }
+  ],
+  "meta": { ... }
+}
+```
+
+#### PATCH /alerts/{id}/read
+**Mark alert as read**
+
+#### PATCH /alerts/read-all
+**Mark all alerts as read**
+
+---
+
+## WebSocket Endpoints
+
+### WS /ws
+**Real-time updates**
+```javascript
+// Connect with token: ws://localhost:8000/ws?token=<access_token>
+
+// Messages received:
+{ "type": "inventory.updated", "payload": { "hospital_id": "uuid", "medicine_id": "uuid", "available_quantity": 450 } }
+{ "type": "transfer.status_changed", "payload": { "transfer_id": "uuid", "status": "DISPATCHED", "timestamp": "2026-12-07T11:00:00Z" } }
+{ "type": "forecast.generated", "payload": { "hospital_id": "uuid", "medicine_id": "uuid", "risk_score": 85 } }
+{ "type": "alert.created", "payload": { "alert_id": "uuid", "severity": "CRITICAL", "title": "..." } }
+
+// Send ping to keep alive:
+{ "type": "ping" }
+// Receive:
+{ "type": "pong" }
+```
+
+---
+
+## Rate Limiting
+- Authenticated: 1000 requests/minute
+- Unauthenticated: 100 requests/minute
+- Headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`
+
+## Versioning
+- URL path versioning: `/api/v1/`
+- Breaking changes → new version
+- Deprecation notice 3 months before removal
