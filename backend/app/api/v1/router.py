@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import auth, hospitals, medicines, inventory, consumption
+from app.api.v1.endpoints import auth, hospitals, medicines, inventory, consumption, forecasting, transfers
 
 api_router = APIRouter()
 
@@ -9,3 +9,5 @@ api_router.include_router(hospitals.router, prefix="/hospitals", tags=["hospital
 api_router.include_router(medicines.router, prefix="/medicines", tags=["medicines"])
 api_router.include_router(inventory.router, prefix="/inventory", tags=["inventory"])
 api_router.include_router(consumption.router, prefix="/consumption", tags=["consumption"])
+api_router.include_router(forecasting.router, prefix="/forecasting", tags=["forecasting"])
+api_router.include_router(transfers.router, prefix="/transfers", tags=["transfers"])

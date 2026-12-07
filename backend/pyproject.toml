@@ -46,9 +46,7 @@ ignore = [
     "E501",  # line too long (handled by formatter)
     "B008",  # function calls in default arguments
 ]
-per-file-ignores = {
-    "tests/*": ["S101", "S106"],  # allow assert and hardcoded secrets in tests
-}
+per-file-ignores = { "tests/*" = ["S101", "S106"] }
 
 [tool.ruff.format]
 quote-style = "double"

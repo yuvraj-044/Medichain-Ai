@@ -499,79 +499,264 @@ X-Request-ID: <uuid>  (optional, for tracing)
 
 ### Forecasting
 
-#### GET /forecasting/hospitals/{hospital_id}/medicines/{medicine_id}
-**Get stockout forecast**
+#### POST /forecasting/forecast
+**Generate demand forecast for a hospital-medicine combination**
 ```json
-// Query: ?horizon=30&model=ensemble
+// Request
+{
+  "hospital_id": "uuid",
+  "medicine_id": "uuid",
+  "horizon_days": 30,
+  "model": "ensemble",
+  "history_days": 90
+}
+
+// Response 200
+{
+  "data": {
+    "hospital_id": "uuid",
+    "medicine_id": "uuid",
+    "hospital_name": "City General",
+    "medicine_name": "Paracetamol 500mg TABLET",
+    "model": "ensemble",
+    "model_weights": { "sma": 0.2, "wma": 0.3, "holt_winters": 0.5 },
+    "horizon_days": 30,
+    "history_days": 90,
+    "generated_at": "2026-12-07T10:30:00Z",
+    "mae": 2.1,
+    "confidence": 0.85,
+    "forecast": [
+      { "forecast_date": "2026-12-08", "predicted_demand": 25.2, "lower_bound": 20.1, "upper_bound": 30.3 },
+      { "forecast_date": "2026-12-09", "predicted_demand": 24.8, "lower_bound": 19.5, "upper_bound": 30.1 }
+    ]
+  }
+}
+```
+
+#### GET /forecasting/forecast/{hospital_id}/{medicine_id}
+**Get demand forecast via GET**
+```json
+// Query: ?horizon_days=30&model=ensemble&history_days=90
+// Response 200 (same as POST /forecasting/forecast)
+```
+
+#### POST /forecasting/forecast/batch
+**Generate forecasts for all medicines at a hospital**
+```json
+// Request
+{
+  "hospital_id": "uuid",
+  "horizon_days": 30,
+  "model": "ensemble",
+  "risk_threshold": 20
+}
+
 // Response 200
 {
   "data": {
     "hospital_id": "uuid",
     "hospital_name": "City General",
+    "model": "ensemble",
+    "horizon_days": 30,
+    "generated_at": "2026-12-07T10:30:00Z",
+    "forecasts": [
+      {
+        "hospital_id": "uuid",
+        "medicine_id": "uuid",
+        "hospital_name": "City General",
+        "medicine_name": "Paracetamol 500mg TABLET",
+        "model": "ensemble",
+        "model_weights": { "sma": 0.2, "wma": 0.3, "holt_winters": 0.5 },
+        "horizon_days": 30,
+        "history_days": 90,
+        "generated_at": "2026-12-07T10:30:00Z",
+        "mae": 2.1,
+        "confidence": 0.85,
+        "forecast": [...]
+      }
+    ]
+  }
+}
+```
+
+#### POST /forecasting/risk
+**Assess stockout risk for a hospital-medicine combination**
+```json
+// Request
+{
+  "hospital_id": "uuid",
+  "medicine_id": "uuid",
+  "horizon_days": 30,
+  "model": "ensemble",
+  "history_days": 90
+}
+
+// Response 200
+{
+  "data": {
+    "hospital_id": "uuid",
     "medicine_id": "uuid",
+    "hospital_name": "City General",
     "medicine_name": "Paracetamol 500mg TABLET",
     "current_stock": 500,
-    "available_stock": 450,
     "safety_stock": 100,
-    "forecast": {
-      "horizon_days": 30,
-      "model": "ensemble",
-      "daily_predictions": [25.2, 24.8, 25.5, ...],
-      "lower_bound": [20.1, 19.5, 20.3, ...],
-      "upper_bound": [30.3, 30.1, 30.7, ...],
-      "total_predicted_demand": 750,
-      "mae": 2.1,
-      "confidence": 0.85
-    },
+    "average_daily_demand": 25.0,
     "days_of_supply": 15.2,
+    "stockout_date": "2026-12-22",
     "stockout_probability": 0.15,
     "risk_score": 35,
     "risk_level": "LOW",
+    "confidence": 0.85,
     "recommended_action": "MONITOR",
-    "explanation": "Forecast for Paracetamol 500mg TABLET at City General...",
+    "explanation": "Forecast for Paracetamol 500mg TABLET at City General: Average daily demand is 25.0 units. Current available stock is 400 units (500 total - 100 safety). This provides 15.2 days of supply. Stockout probability is 15% over 30 days. Risk score: 35/100 (LOW). Recommended action: MONITOR.",
+    "forecast_horizon": 30,
     "generated_at": "2026-12-07T10:30:00Z"
   }
 }
 ```
 
-#### GET /forecasting/network
-**Network-wide forecast summary**
+#### GET /forecasting/risk/{hospital_id}/{medicine_id}
+**Get stockout risk assessment via GET**
 ```json
-// Query: ?horizon=30&risk_threshold=40
+// Query: ?horizon_days=30&model=ensemble
+// Response 200 (same as POST /forecasting/risk)
+```
+
+#### POST /forecasting/risk/batch
+**Assess stockout risk for all medicines at a hospital**
+```json
+// Request
+{
+  "hospital_id": "uuid",
+  "horizon_days": 30,
+  "model": "ensemble",
+  "risk_threshold": 20
+}
+
+// Response 200
+{
+  "data": {
+    "hospital_id": "uuid",
+    "horizon_days": 30,
+    "model": "ensemble",
+    "generated_at": "2026-12-07T10:30:00Z",
+    "total_assessments": 150,
+    "critical_count": 3,
+    "high_count": 7,
+    "assessments": [
+      { ...StockoutRiskResponse... }
+    ]
+  }
+}
+```
+
+#### GET /forecasting/alerts/critical
+**Get critical stockout alerts across the network**
+```json
+// Query: ?horizon_days=30&model=ensemble&risk_threshold=80
 // Response 200
 {
   "data": [
     {
       "hospital_id": "uuid",
-      "hospital_name": "City General",
       "medicine_id": "uuid",
+      "hospital_name": "City General",
       "medicine_name": "Insulin Glargine 100U/mL INJECTION",
-      "current_stock": 20,
-      "days_of_supply": 4.5,
-      "risk_score": 85,
+      "risk_score": 95,
       "risk_level": "CRITICAL",
-      "recommended_action": "IMMEDIATE_TRANSFER"
+      "days_of_supply": 1.5,
+      "stockout_date": "2026-12-09",
+      "stockout_probability": 0.98,
+      "current_stock": 20,
+      "safety_stock": 50,
+      "recommended_action": "IMMEDIATE_TRANSFER",
+      "generated_at": "2026-12-07T10:30:00Z"
     }
-  ],
-  "meta": { ... }
+  ]
 }
 ```
 
-#### POST /forecasting/evaluate
-**Evaluate forecast models on historical data** (NETWORK_ADMIN+)
+#### GET /forecasting/alerts/hospital/{hospital_id}
+**Get critical alerts for a specific hospital**
 ```json
-// Request
-{ "hospital_id": "uuid", "medicine_id": "uuid", "holdout_days": 30 }
+// Query: ?horizon_days=30&model=ensemble&risk_threshold=60
+// Response 200 (same format as /alerts/critical)
+```
 
+#### GET /forecasting/compare/{hospital_id}/{medicine_id}
+**Compare forecasting models on holdout data**
+```json
+// Query: ?horizon_days=30
 // Response 200
 {
   "data": {
-    "sma": { "mae": 3.2, "rmse": 4.1, "mape": 18.5 },
-    "wma": { "mae": 2.8, "rmse": 3.5, "mape": 15.2 },
-    "holt_winters": { "mae": 2.1, "rmse": 2.9, "mape": 12.1 },
-    "ensemble": { "mae": 1.9, "rmse": 2.5, "mape": 10.8 },
+    "hospital_id": "uuid",
+    "medicine_id": "uuid",
+    "hospital_name": "City General",
+    "medicine_name": "Paracetamol 500mg TABLET",
+    "holdout_days": 30,
+    "train_days": 60,
     "best_model": "ensemble",
-    "evaluation_period": "2026-11-01 to 2026-11-30"
+    "comparisons": [
+      {
+        "model": "sma",
+        "mae": 3.2,
+        "rmse": 4.1,
+        "mape": 18.5,
+        "smape": 16.2,
+        "coverage": 0.85,
+        "predictions": [22.1, 24.5, ...],
+        "is_best": false
+      },
+      {
+        "model": "wma",
+        "mae": 2.8,
+        "rmse": 3.5,
+        "mape": 15.2,
+        "smape": 13.8,
+        "coverage": 0.88,
+        "predictions": [23.2, 25.1, ...],
+        "is_best": false
+      },
+      {
+        "model": "holt_winters",
+        "mae": 2.1,
+        "rmse": 2.9,
+        "mape": 12.1,
+        "smape": 11.5,
+        "coverage": 0.92,
+        "predictions": [24.8, 25.3, ...],
+        "is_best": false
+      },
+      {
+        "model": "ensemble",
+        "mae": 1.9,
+        "rmse": 2.5,
+        "mape": 10.8,
+        "smape": 10.2,
+        "coverage": 0.94,
+        "predictions": [24.9, 25.2, ...],
+        "is_best": true
+      }
+    ],
+    "generated_at": "2026-12-07T10:30:00Z"
+  }
+}
+```
+
+#### GET /forecasting/explain/{hospital_id}/{medicine_id}
+**Get human-readable forecast explanation**
+```json
+// Query: ?horizon_days=30&model=ensemble
+// Response 200
+{
+  "data": {
+    "hospital_id": "uuid",
+    "medicine_id": "uuid",
+    "hospital_name": "City General",
+    "medicine_name": "Paracetamol 500mg TABLET",
+    "explanation": "## Demand Forecast Explanation\n\n**Hospital:** City General\n**Medicine:** Paracetamol 500mg TABLET\n**Forecast Horizon:** 30 days\n**Model Used:** ensemble (sma: 20%, wma: 30%, holt_winters: 50%)\n\n### Forecast Summary\n- **Average Daily Demand:** 25.0 units\n- **Total Predicted Demand (30 days):** 750 units\n- **In-Sample MAE:** 2.1 units\n- **Confidence:** 85%\n\n### Model Details\n**Simple Moving Average (SMA):** 7-day window. Captures recent average demand. MAE: 3.2.\n**Weighted Moving Average (WMA):** Linear weights, 14-day window. More weight on recent data. MAE: 2.8.\n**Holt-Winters Exponential Smoothing:** Additive trend + weekly seasonality (7-day period). Alpha=0.3, Beta=0.1, Gamma=0.1. MAE: 2.1.\n**Ensemble:** Weighted combination (SMA: 20%, WMA: 30%, Holt-Winters: 50%). Best in-sample performance.\n\n### Key Assumptions\n- Demand patterns from the last 90 days are representative\n- No structural breaks expected (promotions, policy changes)\n- Weekly seasonality continues (7-day cycle)\n- Trend is additive and damped\n\n### Confidence Assessment\nThe forecast has 85% confidence based on in-sample error relative to mean demand. Prediction intervals widen with horizon due to accumulating uncertainty.",
+    "generated_at": "2026-12-07T10:30:00Z"
   }
 }
 ```
