@@ -1,4 +1,5 @@
 from typing import List, Optional, TYPE_CHECKING
+from datetime import datetime
 from sqlalchemy import String, Boolean, Integer, Text, ForeignKey, JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
@@ -8,6 +9,11 @@ from app.models.base import BaseModel
 
 if TYPE_CHECKING:
     from app.models.user import User
+    from app.models.inventory import InventoryBatch, Consumption, StockMovement, Reservation
+    from app.models.transfer import Transfer, TransferItem
+    from app.models.procurement import Procurement
+    from app.models.alert import Alert
+    from app.models.simulation import SimInventory
 
 
 class Hospital(BaseModel):
@@ -25,9 +31,19 @@ class Hospital(BaseModel):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
     safety_stock: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     procurement_lead_times: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(nullable=True, index=True)
 
     # Relationships
     users: Mapped[List["User"]] = relationship("User", back_populates="hospital", lazy="selectin")
+    inventory_batches: Mapped[List["InventoryBatch"]] = relationship("InventoryBatch", back_populates="hospital", lazy="selectin")
+    consumptions: Mapped[List["Consumption"]] = relationship("Consumption", back_populates="hospital", lazy="selectin")
+    stock_movements: Mapped[List["StockMovement"]] = relationship("StockMovement", back_populates="hospital", lazy="selectin")
+    reservations: Mapped[List["Reservation"]] = relationship("Reservation", back_populates="hospital", lazy="selectin")
+    transfers_from: Mapped[List["Transfer"]] = relationship("Transfer", foreign_keys="Transfer.from_hospital_id", back_populates="from_hospital", lazy="selectin")
+    transfers_to: Mapped[List["Transfer"]] = relationship("Transfer", foreign_keys="Transfer.to_hospital_id", back_populates="to_hospital", lazy="selectin")
+    procurements: Mapped[List["Procurement"]] = relationship("Procurement", back_populates="hospital", lazy="selectin")
+    alerts: Mapped[List["Alert"]] = relationship("Alert", back_populates="hospital", lazy="selectin")
+    sim_inventory: Mapped[List["SimInventory"]] = relationship("SimInventory", back_populates="hospital", lazy="selectin")
 
     def __repr__(self) -> str:
         return f"<Hospital(id={self.id}, name={self.name})>"

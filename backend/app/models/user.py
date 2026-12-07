@@ -1,5 +1,5 @@
 import enum
-from typing import List, Optional
+from typing import List, Optional, TYPE_CHECKING
 from datetime import datetime
 from sqlalchemy import String, Boolean, ForeignKey, Text, JSON, Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -7,6 +7,14 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 import uuid
 
 from app.models.base import BaseModel
+
+if TYPE_CHECKING:
+    from app.models.hospital import Hospital
+    from app.models.procurement import Procurement
+    from app.models.transfer import Transfer
+    from app.models.inventory import StockMovement, Reservation
+    from app.models.alert import Alert
+    from app.models.simulation import Simulation
 
 
 class UserRole(str, enum.Enum):
@@ -40,7 +48,76 @@ class User(BaseModel):
     last_login: Mapped[Optional[datetime]] = mapped_column(nullable=True)
 
     # Relationships
-    hospital = relationship("Hospital", back_populates="users", lazy="selectin")
+    hospital: Mapped[Optional["Hospital"]] = relationship("Hospital", back_populates="users", lazy="selectin")
+    procurements_created: Mapped[List["Procurement"]] = relationship(
+        "Procurement",
+        foreign_keys="Procurement.created_by",
+        back_populates="created_by_user",
+        lazy="selectin",
+    )
+    procurements_approved: Mapped[List["Procurement"]] = relationship(
+        "Procurement",
+        foreign_keys="Procurement.approved_by",
+        back_populates="approved_by_user",
+        lazy="selectin",
+    )
+    transfers_requested: Mapped[List["Transfer"]] = relationship(
+        "Transfer",
+        foreign_keys="Transfer.requested_by",
+        back_populates="requested_by_user",
+        lazy="selectin",
+    )
+    transfers_approved: Mapped[List["Transfer"]] = relationship(
+        "Transfer",
+        foreign_keys="Transfer.approved_by",
+        back_populates="approved_by_user",
+        lazy="selectin",
+    )
+    transfers_dispatched: Mapped[List["Transfer"]] = relationship(
+        "Transfer",
+        foreign_keys="Transfer.dispatched_by",
+        back_populates="dispatched_by_user",
+        lazy="selectin",
+    )
+    transfers_received: Mapped[List["Transfer"]] = relationship(
+        "Transfer",
+        foreign_keys="Transfer.received_by",
+        back_populates="received_by_user",
+        lazy="selectin",
+    )
+    stock_movements: Mapped[List["StockMovement"]] = relationship(
+        "StockMovement",
+        back_populates="performed_by_user",
+        lazy="selectin",
+    )
+    reservations: Mapped[List["Reservation"]] = relationship(
+        "Reservation",
+        back_populates="created_by_user",
+        lazy="selectin",
+    )
+    alerts_acknowledged: Mapped[List["Alert"]] = relationship(
+        "Alert",
+        foreign_keys="Alert.acknowledged_by",
+        back_populates="acknowledged_by_user",
+        lazy="selectin",
+    )
+    alerts_resolved: Mapped[List["Alert"]] = relationship(
+        "Alert",
+        foreign_keys="Alert.resolved_by",
+        back_populates="resolved_by_user",
+        lazy="selectin",
+    )
+    alerts_dismissed: Mapped[List["Alert"]] = relationship(
+        "Alert",
+        foreign_keys="Alert.dismissed_by",
+        back_populates="dismissed_by_user",
+        lazy="selectin",
+    )
+    simulations_created: Mapped[List["Simulation"]] = relationship(
+        "Simulation",
+        back_populates="created_by_user",
+        lazy="selectin",
+    )
 
     def __repr__(self) -> str:
         return f"<User(id={self.id}, email={self.email}, role={self.role})>"

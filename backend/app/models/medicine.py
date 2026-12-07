@@ -1,4 +1,5 @@
-from typing import Optional
+from typing import List, Optional, TYPE_CHECKING
+from datetime import datetime
 from sqlalchemy import String, Boolean, Float, Text, ForeignKey, Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
@@ -70,6 +71,28 @@ class Medicine(BaseModel):
         nullable=False,
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(nullable=True, index=True)
+
+    # Relationships
+    inventory_batches: Mapped[List["InventoryBatch"]] = relationship("InventoryBatch", back_populates="medicine", lazy="selectin")
+    consumptions: Mapped[List["Consumption"]] = relationship("Consumption", back_populates="medicine", lazy="selectin")
+    stock_movements: Mapped[List["StockMovement"]] = relationship("StockMovement", back_populates="medicine", lazy="selectin")
+    reservations: Mapped[List["Reservation"]] = relationship("Reservation", back_populates="medicine", lazy="selectin")
+    transfer_items: Mapped[List["TransferItem"]] = relationship("TransferItem", back_populates="medicine", lazy="selectin")
+    procurements: Mapped[List["Procurement"]] = relationship("Procurement", back_populates="medicine", lazy="selectin")
+    alerts: Mapped[List["Alert"]] = relationship("Alert", back_populates="medicine", lazy="selectin")
+    compatibility_as_source: Mapped[List["MedicineCompatibility"]] = relationship(
+        "MedicineCompatibility",
+        foreign_keys="MedicineCompatibility.medicine_id",
+        back_populates="medicine",
+        lazy="selectin",
+    )
+    compatibility_as_target: Mapped[List["MedicineCompatibility"]] = relationship(
+        "MedicineCompatibility",
+        foreign_keys="MedicineCompatibility.compatible_with_medicine_id",
+        back_populates="compatible_with_medicine",
+        lazy="selectin",
+    )
 
     def __repr__(self) -> str:
         return f"<Medicine(id={self.id}, generic_name={self.generic_name}, strength={self.strength})>"
