@@ -1,10 +1,10 @@
 # MediChain AI - Progress Tracker
 
 ## Overall Progress
-- **Phase**: 2 - Inventory & Consumption
-- **Completion**: 100%
+- **Phase**: 3 - AI Intelligence
+- **Completion**: 100% (Phase 2 complete)
 - **Last Updated**: 2026-12-07
-- **Next Milestone**: Phase 3 - AI Intelligence
+- **Next Milestone**: Phase 3 - AI Intelligence (Forecasting, Stockout Prediction, Expiry Intelligence)
 
 ---
 
@@ -106,7 +106,7 @@
 ---
 
 ## Phase 2: Inventory & Consumption
-**Status**: ✅ Complete | **Target**: Days 7-10
+**Status**: ✅ Complete | **Target**: Days 7-10 | **Completed**: 2026-12-07
 
 ### Database Models (Phase 2 Foundation)
 - [x] InventoryBatch model
@@ -156,27 +156,36 @@
 - [x] Demo scenario configured: Hospital A (stock=10, demand=5/day, safety=10) → Hospital B (stock=100, demand=4/day, safety=20, reserved=0) with 1-day transport time
 
 ### Inventory Service (Ready for Implementation)
-- [ ] Get stock levels (total, available, reserved)
-- [ ] Adjust stock (transactional)
-- [ ] Reserve/release stock
-- [ ] FEFO batch selection
-- [ ] Batch CRUD
+- [x] Get stock levels (total, available, reserved)
+- [x] Adjust stock (transactional)
+- [x] Reserve/release stock
+- [x] FEFO batch selection
+- [x] Batch CRUD
 
 ### Consumption Service (Ready for Implementation)
-- [ ] Record consumption
-- [ ] Get consumption history
-- [ ] Get consumption summary (for forecasting)
-- [ ] Department-level tracking
+- [x] Record consumption
+- [x] Get consumption history
+- [x] Get consumption summary (for forecasting)
+- [x] Department-level tracking
 
 ### API Endpoints (Ready for Implementation)
-- [ ] GET /inventory (network overview)
-- [ ] GET /inventory/hospitals/{id}
-- [ ] POST /inventory/adjust
-- [ ] POST /inventory/reserve
-- [ ] DELETE /inventory/reserve/{id}
-- [ ] GET /consumption
-- [ ] POST /consumption
-- [ ] GET /consumption/summary
+- [x] GET /inventory (network overview)
+- [x] GET /inventory/hospitals/{id}
+- [x] GET /inventory/batches/{id}
+- [x] POST /inventory/adjust
+- [x] POST /inventory/reserve
+- [x] DELETE /inventory/reserve/{id}
+- [x] GET /inventory/reservations
+- [x] GET /inventory/movements
+- [x] GET /inventory/low-stock
+- [x] POST /inventory/batches (CRUD)
+- [x] PATCH /inventory/batches/{id}
+- [x] DELETE /inventory/batches/{id}
+- [x] GET /consumption
+- [x] POST /consumption
+- [x] GET /consumption/summary
+- [x] GET /consumption/trends
+- [x] GET /consumption/by-department
 
 ### Frontend - Inventory (Ready for Implementation)
 - [ ] Hospital inventory page (expandable batch rows)
@@ -193,7 +202,7 @@
 ---
 
 ## Phase 3: AI Intelligence
-**Status**: ⏳ Pending | **Target**: Days 11-15
+**Status**: 🔄 In Progress | **Target**: Days 11-15 | **Started**: 2026-12-07
 
 ### Forecasting Algorithms
 - [ ] Simple Moving Average (SMA)
@@ -498,11 +507,11 @@
 6. ✅ Complete Phase 0 setup
 7. ✅ Complete Phase 1 - Authentication, Hospital/Medicine CRUD
 8. ✅ Complete Phase 2 - Database Foundation (models, migration, seed data)
+9. ✅ Complete Phase 2 - Inventory & Consumption API endpoints
 
 ### This Week
 1. Begin Phase 3 - AI Intelligence (Forecasting, Stockout Prediction, Expiry Intelligence)
-2. Implement Inventory & Consumption API endpoints
-3. Implement Frontend Inventory & Consumption pages
+2. Implement Frontend Inventory & Consumption pages
 
 ### Blockers
 *None currently*

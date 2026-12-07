@@ -66,5 +66,13 @@ class CurrentUserResponse(BaseModel):
         from_attributes = True
 
 
+class TokenPayload(BaseModel):
+    sub: str
+    type: str
+    exp: int
+    permissions: List[str] = []
+    role: str
+
+
 # Update forward references
 TokenResponse.model_rebuild()

@@ -82,6 +82,22 @@ class ConflictError(AppException):
     message = "Resource conflict"
 
 
+class NotFoundError(NotFoundException):
+    """Alias for NotFoundException"""
+    pass
+
+
+class ValidationError(ValidationException):
+    """Alias for ValidationException"""
+    pass
+
+
+class InsufficientStockError(BusinessRuleError):
+    """Raised when insufficient stock for an operation"""
+    error_code = "INSUFFICIENT_STOCK"
+    message = "Insufficient stock for operation"
+
+
 async def app_exception_handler(request: Request, exc: AppException) -> JSONResponse:
     return JSONResponse(
         status_code=exc.status_code,
