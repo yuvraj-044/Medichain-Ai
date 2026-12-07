@@ -1,8 +1,8 @@
 # MediChain AI - Progress Tracker
 
 ## Overall Progress
-- **Phase**: 4 - Redistribution
-- **Completion**: 100% (Phase 3 complete, Phase 4 Backend complete)
+- **Phase**: 5 - Medicine Expiry Intelligence (Backend Complete)
+- **Completion**: 100% (Phase 3 complete, Phase 4 Backend complete, Phase 5 Expiry Intelligence Backend complete)
 - **Last Updated**: 2026-12-07
 - **Next Milestone**: Phase 4 - Frontend Redistribution & Phase 5 Procurement
 
@@ -219,10 +219,10 @@
 - [x] Risk level classification - MINIMAL/LOW/MEDIUM/HIGH/CRITICAL
 
 ### Expiry Intelligence
-- [ ] Expiry analyzer (per batch)
-- [ ] Expiry risk scorer
-- [ ] FEFO consumption order
-- [ ] Alert windows (30, 60, 90, 180 days)
+- [x] Expiry analyzer (per batch)
+- [x] Expiry risk scorer
+- [x] FEFO consumption order
+- [x] Alert windows (30, 60, 90, 180 days)
 
 ### Explanation Engine
 - [x] Forecast explanation generator - model reasoning, assumptions, confidence
@@ -315,7 +315,87 @@
 
 ---
 
-## Phase 5: Procurement
+## Phase 5: Medicine Expiry Intelligence
+**Status**: ✅ Complete (Backend) | **Target**: Days 11-15 | **Completed**: 2026-12-07
+
+### Expiry Analyzer
+- [x] Batch-level expiry analysis (per batch)
+- [x] Days to expiry calculation
+- [x] Expiry status classification (EXPIRED, EXPIRING_SOON, EXPIRING_30_DAYS, EXPIRING_60_DAYS, EXPIRING_90_DAYS, EXPIRING_180_DAYS, NORMAL)
+- [x] Available quantity calculation (on_hand - reserved)
+- [x] Expiry value calculation (quantity × unit_cost)
+- [x] FEFO (First Expired First Out) consumption ordering
+
+### Demand Estimation & Wastage
+- [x] Daily demand estimation from consumption history
+- [x] Estimated consumption before expiry
+- [x] Potential wastage calculation (available - estimated_consumption)
+- [x] Wastage value calculation
+- [x] Coverage ratio (demand / supply)
+
+### Redistribution Eligibility
+- [x] Eligibility checking for transfer
+- [x] Expired batch rejection
+- [x] Near-expiry batch rejection (< 60 days default)
+- [x] Transport time + buffer validation
+- [x] Recalled/quarantined batch rejection
+- [x] Available quantity validation
+- [x] Minimum transfer quantity validation
+
+### Risk Scoring
+- [x] Composite risk score (0-100)
+- [x] Risk factors: days_to_expiry (30%), quantity_at_risk (20%), wastage_value (20%), coverage_ratio (15%), medicine_criticality (10%), storage_constraint (5%)
+- [x] Recall/quarantine override (score = 100)
+- [x] Risk level classification: CRITICAL (≥80), HIGH (≥60), MEDIUM (≥40), LOW (≥20), MINIMAL (<20)
+- [x] Recommended actions per risk level
+- [x] Urgency days calculation
+
+### Alert Windows
+- [x] 7-day critical alert window
+- [x] 30-day high alert window
+- [x] 60-day medium alert window
+- [x] 90-day warning alert window
+- [x] 180-day monitoring window
+
+### Expiry Reports
+- [x] Hospital-level expiry analysis
+- [x] Network-wide expiry analysis
+- [x] Batch risk assessments with breakdown
+- [x] High-risk batch identification
+- [x] Critical batch identification
+- [x] Network-level recommendations
+- [x] Expiry statistics by hospital/medicine/status
+
+### API Endpoints (All Implemented)
+- [x] GET /expiry/analysis/hospital/{hospital_id} - Hospital expiry analysis
+- [x] GET /expiry/analysis/network - Network expiry analysis
+- [x] GET /expiry/fefo/hospital/{hospital_id}/medicine/{medicine_id} - FEFO consumption order
+- [x] GET /expiry/batches/expiring - Paginated expiring batches
+- [x] GET /expiry/batches/expired - Expired batches
+- [x] GET /expiry/risk-report/hospital/{hospital_id} - Hospital risk report
+- [x] GET /expiry/risk-report/network - Network risk report
+- [x] POST /expiry/risk-assessment/batch - Single batch risk assessment
+- [x] GET /expiry/redistribution/eligibility/batch/{batch_id} - Transfer eligibility check
+- [x] GET /expiry/redistribution/candidates/hospital/{hospital_id} - Redistribution candidates
+- [x] POST /expiry/alerts/generate - Generate expiry alerts
+- [x] GET /expiry/statistics - Network expiry statistics
+
+### Testing
+- [x] Unit tests for ExpiryAnalyzer (13 tests)
+- [x] Unit tests for ExpiryRiskScorer (12 tests)
+- [x] Unit tests for convenience functions (2 tests)
+- [x] Unit tests for ExpiryService (3 tests)
+- [x] All 29 tests passing
+
+### Frontend - Expiry
+- [ ] Expiry intelligence page
+- [ ] Expiring batches table
+- [ ] FEFO order display
+- [ ] Expiry risk heatmap
+
+---
+
+## Phase 6: Procurement
 **Status**: ⏳ Pending | **Target**: Days 20-22
 
 ### Models
@@ -342,7 +422,7 @@
 
 ---
 
-## Phase 6: Emergency Simulator
+## Phase 7: Emergency Simulator
 **Status**: ⏳ Pending | **Target**: Days 23-25
 
 ### Models
@@ -377,7 +457,7 @@
 
 ---
 
-## Phase 7: Network Map
+## Phase 8: Network Map
 **Status**: ⏳ Pending | **Target**: Days 26-28
 
 ### Backend
@@ -402,7 +482,7 @@
 
 ---
 
-## Phase 8: Analytics & Reporting
+## Phase 9: Analytics & Reporting
 **Status**: ⏳ Pending | **Target**: Days 29-31
 
 ### Analytics Service
@@ -427,7 +507,7 @@
 
 ---
 
-## Phase 9: Polish & Testing
+## Phase 10: Polish & Testing
 **Status**: ⏳ Pending | **Target**: Days 32-33
 
 ### Testing
@@ -499,9 +579,10 @@
 | Week 3 (Phase 2) | Inventory | - | - | |
 | Week 4 (Phase 3) | AI Intelligence | - | - | |
 | Week 5 (Phase 4) | Redistribution | - | - | |
-| Week 6 (Phase 5-6) | Procurement + Simulator | - | - | |
-| Week 7 (Phase 7-8) | Map + Analytics | - | - | |
-| Week 8 (Phase 9) | Polish | - | - | |
+| Week 6 (Phase 5) | Expiry Intelligence | - | - | |
+| Week 7 (Phase 6-7) | Procurement + Simulator | - | - | |
+| Week 8 (Phase 8-9) | Map + Analytics | - | - | |
+| Week 9 (Phase 10) | Polish | - | - | |
 
 ---
 
@@ -517,10 +598,14 @@
 7. ✅ Complete Phase 1 - Authentication, Hospital/Medicine CRUD
 8. ✅ Complete Phase 2 - Database Foundation (models, migration, seed data)
 9. ✅ Complete Phase 2 - Inventory & Consumption API endpoints
+10. ✅ Complete Phase 3 - AI Intelligence (Forecasting, Stockout Prediction)
+11. ✅ Complete Phase 4 - Redistribution (Backend)
+12. ✅ Complete Phase 5 - Medicine Expiry Intelligence (Backend)
 
 ### This Week
-1. Begin Phase 3 - AI Intelligence (Forecasting, Stockout Prediction, Expiry Intelligence)
-2. Implement Frontend Inventory & Consumption pages
+1. Implement Frontend Inventory & Consumption pages
+2. Implement Frontend Forecasting & Expiry pages
+3. Begin Phase 6 - Procurement (Backend)
 
 ### Blockers
 *None currently*
