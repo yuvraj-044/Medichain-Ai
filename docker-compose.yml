@@ -38,11 +38,12 @@ services:
     networks:
       - medichain-network
 
-  # Backend API
+  # Backend API (Development)
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      target: development
     container_name: medichain-backend
     environment:
       - APP_ENV=development

@@ -1,0 +1,89 @@
+# Backend .dockerignore
+# Exclude files not needed for Docker build
+
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+.pytest_cache
+.coverage
+htmlcov
+.tox
+.mypy_cache
+.ruff_cache
+
+# Virtual environments
+venv
+env
+ENV
+.venv
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Backups
+backups/
+*.sql
+*.sql.gz
+*.dump
+
+# Environment files (should use Docker secrets instead)
+.env
+.env.*
+!.env.example
+
+# Test files
+tests/
+test_*.py
+*_test.py
+
+# Documentation
+docs/
+*.md
+!README.md
+
+# Local development
+*.local
+*.dev
+
+# Jupyter
+.ipynb_checkpoints
+
+# Build artifacts
+dist/
+build/
+*.egg-info
+
+# Type checking
+.mypy_cache
+.dmypy.json
+
+# Linting
+.pylintrc
+
+# Coverage
+.coverage
+htmlcov/

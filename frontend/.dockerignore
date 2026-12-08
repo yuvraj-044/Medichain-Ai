@@ -1,0 +1,59 @@
+# Frontend .dockerignore
+# Exclude files not needed for Docker build
+
+# Git
+.git
+.gitignore
+
+# Node
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Build output
+dist
+build
+*.local
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Environment files (should use Docker build args instead)
+.env
+.env.*
+!.env.example
+
+# Test files
+coverage/
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx
+
+# Type checking
+*.tsbuildinfo
+
+# Documentation
+docs/
+*.md
+!README.md
+
+# Misc
+*.tgz
+.cache
+.parcel-cache
+.eslintcache
+.stylelintcache

@@ -22,7 +22,7 @@ from typing import List, Dict, Any
 import uuid
 
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
-from sqlalchemy import select, func, insert
+from sqlalchemy import select, func, insert, text
 from sqlalchemy.orm import selectinload
 
 from app.models import (
@@ -1418,6 +1418,30 @@ async def main():
             # Create all tables
             async with engine.begin() as conn:
                 await conn.run_sync(BaseModel.metadata.create_all)
+
+            # Check if data already exists (idempotent)
+            result = await session.execute(select(func.count(User.id)))
+            user_count = result.scalar() or 0
+            if user_count > 0:
+                print("Database already seeded. Clearing existing data...")
+                # Clear in reverse dependency order
+                await session.execute(text("DELETE FROM sim_inventory"))
+                await session.execute(text("DELETE FROM simulations"))
+                await session.execute(text("DELETE FROM transfer_items"))
+                await session.execute(text("DELETE FROM transfers"))
+                await session.execute(text("DELETE FROM reservations"))
+                await session.execute(text("DELETE FROM procurement"))
+                await session.execute(text("DELETE FROM stock_movements"))
+                await session.execute(text("DELETE FROM consumption"))
+                await session.execute(text("DELETE FROM inventory_batches"))
+                await session.execute(text("DELETE FROM suppliers"))
+                await session.execute(text("DELETE FROM medicine_compatibility"))
+                await session.execute(text("DELETE FROM alerts"))
+                await session.execute(text("DELETE FROM users"))
+                await session.execute(text("DELETE FROM hospitals"))
+                await session.execute(text("DELETE FROM medicines"))
+                await session.commit()
+                print("Existing data cleared.")
 
             # Seed in order of dependencies
             users = await seed_users(session)

@@ -3,40 +3,82 @@ import uuid
 from typing import Callable
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.middleware.cors import CORSMiddleware
+
 from app.core.config import settings
+from app.core.logging import get_logger, set_correlation_id, get_correlation_id
 
 
 class RequestLoggingMiddleware(BaseHTTPMiddleware):
+    """Middleware for logging requests with correlation IDs."""
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.logger = get_logger("middleware.request")
+
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
-        start_time = time.time()
+        # Get or generate correlation ID
+        correlation_id = request.headers.get("X-Correlation-ID", str(uuid.uuid4()))
 
-        # Add request ID to request state
-        request.state.request_id = request_id
+        # Set correlation ID in context for this request
+        set_correlation_id(correlation_id)
 
-        # Log request
-        print(f"[{request_id}] {request.method} {request.url.path} - Started")
+        # Add to request state for access in route handlers
+        request.state.correlation_id = correlation_id
+
+        start_time = time.perf_counter()
+
+        # Log request start
+        self.logger.info(
+            "Request started",
+            extra={
+                "correlation_id": correlation_id,
+                "method": request.method,
+                "path": request.url.path,
+                "query_params": dict(request.query_params),
+                "client_host": request.client.host if request.client else None,
+                "user_agent": request.headers.get("user-agent"),
+            }
+        )
 
         try:
             response = await call_next(request)
-            process_time = time.time() - start_time
-            response.headers["X-Request-ID"] = request_id
-            response.headers["X-Process-Time"] = str(process_time)
-            print(f"[{request_id}] {request.method} {request.url.path} - Completed in {process_time:.3f}s - Status: {response.status_code}")
+            process_time = time.perf_counter() - start_time
+
+            # Add correlation ID and timing to response headers
+            response.headers["X-Correlation-ID"] = correlation_id
+            response.headers["X-Process-Time"] = f"{process_time:.4f}"
+
+            # Log request completion
+            self.logger.info(
+                "Request completed",
+                extra={
+                    "correlation_id": correlation_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": response.status_code,
+                    "process_time_ms": round(process_time * 1000, 2),
+                }
+            )
             return response
         except Exception as e:
-            process_time = time.time() - start_time
-            print(f"[{request_id}] {request.method} {request.url.path} - Failed in {process_time:.3f}s - Error: {str(e)}")
+            process_time = time.perf_counter() - start_time
+
+            # Log request failure
+            self.logger.error(
+                "Request failed",
+                extra={
+                    "correlation_id": correlation_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "error": str(e),
+                    "process_time_ms": round(process_time * 1000, 2),
+                }
+            )
             raise
 
 
 def setup_cors(app) -> None:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.CORS_ORIGINS,
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["*"],
-        expose_headers=["X-Request-ID", "X-Process-Time", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"],
-    )
+    """Legacy CORS setup - kept for backward compatibility.
+    CORS is now configured in main.py with environment-specific settings.
+    """
+    pass

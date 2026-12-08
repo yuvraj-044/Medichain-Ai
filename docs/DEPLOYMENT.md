@@ -4,9 +4,9 @@
 
 ### Local Development
 - **Frontend**: `http://localhost:5173` (Vite dev server)
-- **Backend**: `http://localhost:8000` (FastAPI + Uvicorn)
+- **Backend**: `http://localhost:8000` (FastAPI + Uvicorn with hot reload)
 - **Database**: SQLite (`medichain_dev.db`) or PostgreSQL (Docker)
-- **Redis**: Optional (for caching, sessions)
+- **Redis**: Optional (for caching, sessions, rate limiting)
 
 ### Staging
 - **Frontend**: `https://staging.medichain.ai` (Vercel/Netlify/Cloudflare Pages)
@@ -15,21 +15,22 @@
 - **Redis**: Managed instance
 
 ### Production
-- **Frontend**: `https://app.medichain.ai` (CDN + static hosting)
-- **Backend**: `https://api.medichain.ai` (K8s/ECS/Cloud Run)
-- **Database**: PostgreSQL (managed, HA, backups)
-- **Redis**: Managed cluster
-- **Monitoring**: Datadog/Grafana/Prometheus
-- **Logging**: ELK/Loki/CloudWatch
+- **Frontend**: `https://app.medichain.ai` (CDN + static hosting behind Nginx)
+- **Backend**: `https://api.medichain.ai` (Gunicorn + Uvicorn workers, behind Nginx)
+- **Database**: PostgreSQL 16+ (managed, HA, automated backups, PITR)
+- **Redis**: 7+ (managed cluster, maxmemory policy)
+- **Monitoring**: Sentry (errors), Prometheus/Grafana (metrics), structured JSON logs
+- **SSL**: Let's Encrypt via Certbot (auto-renewal)
 
 ## Prerequisites
 
 ### System Requirements
 - **Python**: 3.11+
 - **Node.js**: 20+ (LTS)
-- **PostgreSQL**: 15+ (or 16+)
-- **Redis**: 7+ (optional for local)
-- **Docker**: 24+ (for containerized deployment)
+- **PostgreSQL**: 16+ (production), 15+ (staging)
+- **Redis**: 7+ (production)
+- **Docker**: 24+ with BuildKit (for multi-stage builds)
+- **Docker Compose**: 2.20+
 
 ### Local Setup
 
@@ -81,7 +82,7 @@ alembic upgrade head
 # Seed development data
 python scripts/seed_data.py
 
-# Start server
+# Start server (with hot reload)
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -98,8 +99,9 @@ npm run dev
 
 #### 5. Verify Installation
 - Frontend: http://localhost:5173
-- Backend API: http://localhost:8000/docs
+- Backend API: http://localhost:8000/api/v1/docs
 - Health check: http://localhost:8000/health
+- Detailed health: http://localhost:8000/health/detailed
 
 ### Development Data Seeding
 ```python
@@ -116,314 +118,161 @@ npm run dev
 
 ## Docker Deployment
 
-### Backend Dockerfile
+### Multi-Stage Backend Dockerfile (Production Ready)
+
+The backend uses a multi-stage Dockerfile with three targets:
+
 ```dockerfile
 # backend/Dockerfile
-FROM python:3.11-slim
 
+# Stage 1: Builder - Install dependencies
+FROM python:3.11-slim as builder
 WORKDIR /app
-
-# System dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc libpq-dev curl && \
-    rm -rf /var/lib/apt/lists/*
-
-# Python dependencies
+    build-essential libpq-dev && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt requirements-dev.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --user -r requirements.txt
 
-# Application code
-COPY app/ ./app/
-COPY alembic/ ./alembic/
-COPY alembic.ini ./
-
-# Non-root user
-RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
-USER appuser
-
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
-
+# Stage 2: Production - Minimal runtime with Gunicorn
+FROM python:3.11-slim as production
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 curl && rm -rf /var/lib/apt/lists/*
+RUN useradd --create-home --shell /bin/bash --uid 1000 app
+WORKDIR /app
+COPY --from=builder /root/.local /home/app/.local
+ENV PATH=/home/app/.local/bin:$PATH
+COPY --chown=app:app app/ ./app/
+COPY --chown=app:app alembic/ ./alembic/
+COPY --chown=app:app alembic.ini ./
+COPY --chown=app:app scripts/ ./scripts/
+USER app
 EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:8000/health || exit 1
+CMD ["gunicorn", "app.main:app", \
+     "--workers", "4", \
+     "--worker-class", "uvicorn.workers.UvicornWorker", \
+     "--bind", "0.0.0.0:8000", \
+     "--timeout", "120", \
+     "--keep-alive", "5", \
+     "--max-requests", "1000", \
+     "--max-requests-jitter", "50", \
+     "--access-logfile", "-", \
+     "--error-logfile", "-", \
+     "--log-level", "info"]
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Stage 3: Development - With hot reload
+FROM production as development
+USER root
+COPY --from=builder /root/.local /root/.local
+ENV PATH=/root/.local/bin:$PATH
+COPY requirements-dev.txt ./
+RUN pip install --no-cache-dir -r requirements-dev.txt
+USER app
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
 ```
 
-### Frontend Dockerfile
+**Key Production Features:**
+- Gunicorn with 4 Uvicorn workers (adjust based on CPU cores)
+- Proper timeouts (120s), keep-alive (5s), max-requests (1000) for memory management
+- Non-root user (UID 1000)
+- Health check endpoint
+- Minimal attack surface (no build tools, dev dependencies)
+
+### Frontend Dockerfile (Production Ready)
+
 ```dockerfile
 # frontend/Dockerfile
-FROM node:20-alpine AS builder
 
+# Build stage
+FROM node:20-alpine as builder
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
-
 COPY . .
 RUN npm run build
 
-FROM nginx:alpine
+# Production stage with Nginx
+FROM nginx:alpine as production
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]
 ```
 
+**Nginx Configuration (frontend/nginx.conf):**
+- Gzip compression
+- Security headers (X-Frame-Options, X-Content-Type-Options, X-XSS-Protection)
+- Client-side routing support (try_files $uri $uri/ /index.html)
+- API proxy to backend
+- Static asset caching (1 year, immutable)
+
 ### Docker Compose (Local Full Stack)
-```yaml
-# docker-compose.yml
-version: '3.8'
 
-services:
-  postgres:
-    image: postgres:16
-    environment:
-      POSTGRES_USER: medichain
-      POSTGRES_PASSWORD: medichain
-      POSTGRES_DB: medichain_dev
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U medichain"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+```bash
+# Start all services
+docker-compose up -d
 
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
+# View logs
+docker-compose logs -f backend
 
-  backend:
-    build: ./backend
-    environment:
-      DATABASE_URL: postgresql+asyncpg://medichain:medichain@postgres:5432/medichain_dev
-      REDIS_URL: redis://redis:6379/0
-      SECRET_KEY: ${SECRET_KEY:-dev-secret-change-in-production}
-      CORS_ORIGINS: '["http://localhost:5173", "http://localhost:3000"]'
-    ports:
-      - "8000:8000"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_started
-    volumes:
-      - ./backend/app:/app/app  # Hot reload
+# Run migrations
+docker-compose exec backend alembic upgrade head
 
-  frontend:
-    build: ./frontend
-    ports:
-      - "5173:80"
-    depends_on:
-      - backend
-    environment:
-      VITE_API_BASE_URL: http://localhost:8000/api/v1
+# Seed data
+docker-compose exec backend python scripts/seed_data.py
 
-volumes:
-  postgres_data:
-  redis_data:
+# Stop
+docker-compose down
+
+# Stop with volumes (data loss!)
+docker-compose down -v
 ```
 
-## Production Deployment
+### Docker Compose Production
+
+```bash
+# Build and start production stack
+docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+
+# Or use the production compose directly (includes base config)
+docker-compose -f docker-compose.prod.yml up -d --build
+
+# View logs
+docker-compose -f docker-compose.prod.yml logs -f
+
+# Scale backend (requires load balancer config update)
+docker-compose -f docker-compose.prod.yml up -d --scale backend=3
+```
+
+**Production Compose Features (docker-compose.prod.yml):**
+- Multi-stage builds (production targets)
+- Secrets for passwords (postgres_password.txt)
+- Resource limits and reservations
+- Health checks with start_period
+- Restart policies
+- Nginx reverse proxy with SSL termination
+- Certbot for Let's Encrypt certificates
+- Internal network (172.20.0.0/16)
+- Only localhost ports exposed (127.0.0.1:xxx)
+
+## Production Deployment Options
 
 ### Option 1: Kubernetes (Recommended for Scale)
 
-#### Namespace & Config
-```yaml
-# k8s/namespace.yaml
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: medichain
----
-# k8s/configmap.yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: medichain-config
-  namespace: medichain
-data:
-  DATABASE_URL: "postgresql+asyncpg://$(DB_USER):$(DB_PASS)@postgres:5432/medichain"
-  REDIS_URL: "redis://redis:6379/0"
-  CORS_ORIGINS: '["https://app.medichain.ai"]'
-  LOG_LEVEL: "INFO"
----
-# k8s/secret.yaml (apply via sealed-secrets or external-secrets)
-apiVersion: v1
-kind: Secret
-metadata:
-  name: medichain-secrets
-  namespace: medichain
-type: Opaque
-stringData:
-  SECRET_KEY: "generate-with-openssl-rand-hex-32"
-  DB_USER: "medichain"
-  DB_PASS: "strong-random-password"
-```
+See `docs/DEPLOYMENT.md` for full K8s manifests including:
+- Namespace, ConfigMap, Secrets
+- Backend Deployment (3 replicas, HPA ready)
+- Frontend Deployment (3 replicas)
+- Ingress with TLS (cert-manager)
+- ServiceMonitor for Prometheus
+- PodDisruptionBudget for HA
 
-#### Backend Deployment
-```yaml
-# k8s/backend-deployment.yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: medichain-backend
-  namespace: medichain
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: medichain-backend
-  template:
-    metadata:
-      labels:
-        app: medichain-backend
-    spec:
-      containers:
-      - name: backend
-        image: medichain/backend:latest
-        ports:
-        - containerPort: 8000
-        envFrom:
-        - configMapRef:
-            name: medichain-config
-        - secretRef:
-            name: medichain-secrets
-        resources:
-          requests:
-            memory: "256Mi"
-            cpu: "250m"
-          limits:
-            memory: "512Mi"
-            cpu: "500m"
-        livenessProbe:
-          httpGet:
-            path: /health
-            port: 8000
-          initialDelaySeconds: 10
-          periodSeconds: 30
-        readinessProbe:
-          httpGet:
-            path: /health
-            port: 8000
-          initialDelaySeconds: 5
-          periodSeconds: 10
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: medichain-backend
-  namespace: medichain
-spec:
-  selector:
-    app: medichain-backend
-  ports:
-  - port: 8000
-    targetPort: 8000
-```
-
-#### Frontend Deployment
-```yaml
-# k8s/frontend-deployment.yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: medichain-frontend
-  namespace: medichain
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: medichain-frontend
-  template:
-    metadata:
-      labels:
-        app: medichain-frontend
-    spec:
-      containers:
-      - name: frontend
-        image: medichain/frontend:latest
-        ports:
-        - containerPort: 80
-        resources:
-          requests:
-            memory: "64Mi"
-            cpu: "50m"
-          limits:
-            memory: "128Mi"
-            cpu: "100m"
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: medichain-frontend
-  namespace: medichain
-spec:
-  selector:
-    app: medichain-frontend
-  ports:
-  - port: 80
-    targetPort: 80
-```
-
-#### Ingress
-```yaml
-# k8s/ingress.yaml
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: medichain-ingress
-  namespace: medichain
-  annotations:
-    cert-manager.io/cluster-issuer: "letsencrypt-prod"
-    nginx.ingress.kubernetes.io/rate-limit: "1000"
-    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
-spec:
-  ingressClassName: nginx
-  tls:
-  - hosts:
-    - api.medichain.ai
-    - app.medichain.ai
-    secretName: medichain-tls
-  rules:
-  - host: api.medichain.ai
-    http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: medichain-backend
-            port:
-              number: 8000
-  - host: app.medichain.ai
-    http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: medichain-frontend
-            port:
-              number: 80
-```
-
-#### Database (Managed Service)
-```yaml
-# Use managed PostgreSQL (Cloud SQL, RDS, Neon, Supabase, etc.)
-# Example: Cloud SQL Proxy sidecar for private connection
-```
-
-### Option 2: Platform-as-a-Service (Fly.io, Render, Railway)
+### Option 2: Platform-as-a-Service
 
 #### Fly.io (Backend)
 ```toml
-# fly.toml (backend)
+# fly.toml
 app = "medichain-api"
 primary_region = "iad"
 
@@ -447,7 +296,7 @@ primary_region = "iad"
   cpus = 1
 ```
 
-#### Render (Backend)
+#### Render (Backend + PostgreSQL + Redis)
 ```yaml
 # render.yaml
 services:
@@ -471,87 +320,70 @@ services:
         value: '["https://app.medichain.ai"]'
     healthCheckPath: /health
     autoDeploy: true
+
+databases:
+  - name: medichain-db
+    databaseName: medichain
+    user: medichain
+
+redis:
+  - name: medichain-redis
+    maxmemoryPolicy: allkeys-lru
 ```
 
-#### Vercel (Frontend)
+#### Vercel/Netlify/Cloudflare Pages (Frontend)
 ```json
 // vercel.json
 {
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
-  ],
-  "headers": [
-    {
-      "source": "/(.*)",
-      "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "X-Frame-Options", "value": "DENY" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
-      ]
-    }
-  ]
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+  "headers": [{
+    "source": "/(.*)",
+    "headers": [
+      { "key": "X-Content-Type-Options", "value": "nosniff" },
+      { "key": "X-Frame-Options", "value": "DENY" },
+      { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+    ]
+  }]
 }
 ```
 
-### Option 3: Docker Compose (Single VM)
+### Option 3: Docker Compose on Single VM
+
 ```bash
-# Production docker-compose
-docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# 1. Generate secrets
+cd backend && python scripts/generate_secrets.py
 
-# docker-compose.prod.yml
-version: '3.8'
-services:
-  backend:
-    image: medichain/backend:v1.0.0
-    environment:
-      - DATABASE_URL=postgresql+asyncpg://user:pass@db:5432/medichain
-      - SECRET_KEY=${SECRET_KEY}
-    deploy:
-      resources:
-        limits:
-          memory: 1G
-    restart: unless-stopped
+# 2. Create secret files
+mkdir -p secrets certs
+echo "your-generated-postgres-password" > secrets/postgres_password.txt
+chmod 600 secrets/postgres_password.txt
 
-  frontend:
-    image: medichain/frontend:v1.0.0
-    restart: unless-stopped
+# 3. Obtain SSL certificates (Let's Encrypt)
+# Option A: Certbot on host
+# sudo certbot certonly --standalone -d api.medichain.ai -d app.medichain.ai
+# cp /etc/letsencrypt/live/api.medichain.ai/* certs/
 
-  nginx:
-    image: nginx:alpine
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./nginx.prod.conf:/etc/nginx/nginx.conf
-      - ./certs:/etc/nginx/certs
-    restart: unless-stopped
+# Option B: Use docker-compose certbot profile
+docker-compose -f docker-compose.prod.yml --profile ssl-setup up certbot
 
-  db:
-    image: postgres:16
-    environment:
-      POSTGRES_DB: medichain
-      POSTGRES_USER: medichain
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    secrets:
-      - db_password
-    restart: unless-stopped
+# 4. Deploy
+docker-compose -f docker-compose.prod.yml up -d
 
-secrets:
-  db_password:
-    file: ./secrets/db_password.txt
+# 5. Run migrations
+docker-compose -f docker-compose.prod.yml exec backend alembic upgrade head
 
-volumes:
-  pgdata:
+# 6. Verify
+curl -f https://api.medichain.ai/health
+curl -f https://app.medichain.ai/
 ```
 
 ## CI/CD Pipeline
 
 ### GitHub Actions
+
 ```yaml
 # .github/workflows/deploy.yml
 name: Deploy
@@ -572,7 +404,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
-      - name: Login to Registry
+      - name: Login to GHCR
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -583,6 +415,7 @@ jobs:
         with:
           context: ./backend
           push: true
+          target: production
           tags: ghcr.io/${{ github.repository }}/backend:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -597,6 +430,7 @@ jobs:
         with:
           context: ./frontend
           push: true
+          target: production
           tags: ghcr.io/${{ github.repository }}/frontend:${{ github.sha }}
 
   deploy-staging:
@@ -606,15 +440,11 @@ jobs:
     steps:
       - name: Deploy to staging
         run: |
-          # Update staging deployment with new images
+          # Update staging with new images
           kubectl set image deployment/medichain-backend \
             backend=ghcr.io/${{ github.repository }}/backend:${{ github.sha }} \
             -n medichain-staging
-          kubectl set image deployment/medichain-frontend \
-            frontend=ghcr.io/${{ github.repository }}/frontend:${{ github.sha }} \
-            -n medichain-staging
           kubectl rollout status deployment/medichain-backend -n medichain-staging
-          kubectl rollout status deployment/medichain-frontend -n medichain-staging
 
   deploy-production:
     needs: deploy-staging
@@ -626,38 +456,106 @@ jobs:
           kubectl set image deployment/medichain-backend \
             backend=ghcr.io/${{ github.repository }}/backend:${{ github.sha }} \
             -n medichain
-          kubectl set image deployment/medichain-frontend \
-            frontend=ghcr.io/${{ github.repository }}/frontend:${{ github.sha }} \
-            -n medichain
           kubectl rollout status deployment/medichain-backend -n medichain
-          kubectl rollout status deployment/medichain-frontend -n medichain
+```
+
+### Testing Workflow
+
+```yaml
+# .github/workflows/test.yml
+name: Test
+
+on: [push, pull_request]
+
+jobs:
+  backend-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: medichain
+          POSTGRES_PASSWORD: medichain
+          POSTGRES_DB: medichain_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U medichain"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          cd backend
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: Run migrations
+        run: |
+          cd backend
+          DATABASE_URL=postgresql+asyncpg://medichain:medichain@localhost:5432/medichain_test alembic upgrade head
+      - name: Run tests
+        run: |
+          cd backend
+          DATABASE_URL=postgresql+asyncpg://medichain:medichain@localhost:5432/medichain_test \
+          python -m pytest tests/ -v --tb=short
+
+  frontend-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - name: Install
+        run: |
+          cd frontend
+          npm ci
+      - name: Build
+        run: |
+          cd frontend
+          npm run build
+      - name: Lint
+        run: |
+          cd frontend
+          npm run lint
 ```
 
 ## Environment Variables Reference
 
 ### Backend (.env)
+
 ```bash
 # Application
 APP_NAME=MediChain AI
 APP_ENV=production  # development, staging, production
 DEBUG=false
 LOG_LEVEL=INFO
+VERSION=1.0.0
+API_V1_STR=/api/v1
 
 # Database
 DATABASE_URL=postgresql+asyncpg://user:pass@host:5432/medichain
 DATABASE_POOL_SIZE=20
 DATABASE_MAX_OVERFLOW=10
+DATABASE_ECHO=false
 
 # Redis
-REDIS_URL=redis://host:6379/0
+REDIS_URL=redis://:password@host:6379/0
 
-# Auth
-SECRET_KEY=your-256-bit-secret-key-here
+# Auth (REQUIRED in production)
+SECRET_KEY=your-256-bit-secret-key-min-32-chars
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=480
 REFRESH_TOKEN_EXPIRE_DAYS=30
 
-# CORS
+# CORS (Production: HTTPS only, no wildcards)
 CORS_ORIGINS='["https://app.medichain.ai"]'
 
 # AI Configuration
@@ -673,12 +571,15 @@ SIMULATION_CLEANUP_HOURS=24
 # File Upload
 MAX_CSV_SIZE_MB=10
 
-# External Services (optional)
-SENTRY_DSN=
+# External Services (Optional)
+SENTRY_DSN=https://xxx@sentry.io/xxx
 DATADOG_API_KEY=
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
 ```
 
 ### Frontend (.env)
+
 ```bash
 # API
 VITE_API_BASE_URL=https://api.medichain.ai/api/v1
@@ -692,7 +593,7 @@ VITE_MAP_DEFAULT_ZOOM=10
 VITE_ENABLE_SIMULATOR=true
 VITE_ENABLE_MAP=true
 
-# Analytics (optional)
+# Analytics (Optional)
 VITE_GA_ID=
 VITE_SENTRY_DSN=
 ```
@@ -700,23 +601,25 @@ VITE_SENTRY_DSN=
 ## Database Migrations
 
 ### Running Migrations
+
 ```bash
 # Local
 cd backend
 alembic upgrade head
 
-# Production (via CI/CD or manual)
+# Production (via CI/CD)
 # Option 1: Init container
 kubectl run migrate --image=medichain/backend:v1.0.0 --rm -i --restart=Never -- alembic upgrade head
 
-# Option 2: Sidecar pattern in deployment
-# Option 3: Separate migration job
+# Option 2: Dedicated migration job (recommended)
+# See k8s/migration-job.yaml
 ```
 
 ### Creating Migrations
+
 ```bash
 # After model changes
-alembic revision --autogenerate -m "Add expiry_alert_threshold column"
+alembic revision --autogenerate -m "Description of changes"
 
 # Review generated file in alembic/versions/
 # Apply
@@ -726,59 +629,128 @@ alembic upgrade head
 ## Monitoring & Observability
 
 ### Health Checks
-```python
-# Backend: /health
+
+```bash
+# Basic (load balancer)
+curl https://api.medichain.ai/health
+
+# Detailed (operations)
+curl https://api.medichain.ai/health/detailed
+
+# Liveness (Kubernetes)
+curl https://api.medichain.ai/health/live
+
+# Readiness (Kubernetes)
+curl https://api.medichain.ai/health/ready
+```
+
+**Response Example:**
+```json
 {
   "status": "healthy",
   "version": "1.0.0",
-  "checks": {
-    "database": "healthy",
-    "redis": "healthy",
-    "disk_space": "healthy"
-  }
+  "environment": "production",
+  "timestamp": "2024-12-07T10:30:00.000Z",
+  "checks": [
+    {
+      "name": "application",
+      "status": "healthy",
+      "message": "Application is running",
+      "details": {"version": "1.0.0", "environment": "production"}
+    },
+    {
+      "name": "database",
+      "status": "healthy",
+      "message": "Database connection successful. 10 hospitals registered.",
+      "latency_ms": 2.34,
+      "details": {"hospital_count": 10, "driver": "asyncpg"}
+    },
+    {
+      "name": "redis",
+      "status": "healthy",
+      "message": "Redis connection successful. Memory used: 2.5M",
+      "latency_ms": 1.12,
+      "details": {"used_memory": "2.5M"}
+    },
+    {
+      "name": "disk",
+      "status": "healthy",
+      "message": "Disk space OK: 45.2% free (120.5 GB)",
+      "latency_ms": 0.45,
+      "details": {"free_percent": 45.2, "free_gb": 120.5}
+    }
+  ]
 }
 ```
 
-### Key Metrics
+### Structured Logging (Production)
+
+Logs are JSON-formatted with correlation IDs:
+```json
+{
+  "timestamp": "2024-12-07T10:30:00.123Z",
+  "level": "INFO",
+  "logger": "app.middleware.request",
+  "message": "Request completed",
+  "correlation_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "method": "GET",
+  "path": "/api/v1/hospitals",
+  "status_code": 200,
+  "process_time_ms": 15.23
+}
+```
+
+### Error Tracking (Sentry)
+
+- Automatic exception capture with context
+- Request/response breadcrumbs
+- User context (ID, role, no PII)
+- Release tracking
+- Performance monitoring (10% sample rate)
+
+### Key Metrics to Monitor
 - **API**: Latency (p50, p95, p99), error rate, throughput
-- **Database**: Connection pool, query latency, deadlocks
+- **Database**: Connection pool usage, query latency, deadlocks
+- **Redis**: Memory usage, hit rate, evictions
 - **Business**: Active hospitals, transfers/day, forecast accuracy, stockout events
 - **System**: CPU, memory, disk, network
-
-### Alerting Rules
-```yaml
-# Critical alerts
-- alert: APIHighErrorRate
-  expr: rate(http_requests_total{status=~"5.."}[5m]) > 0.05
-  for: 2m
-
-- alert: DatabaseConnectionsHigh
-  expr: pg_stat_database_numbackends / pg_settings_max_connections > 0.8
-  for: 5m
-
-- alert: StockoutRiskCritical
-  expr: count(stockout_risk_score > 80) > 0
-  for: 1m
-```
 
 ## Backup & Disaster Recovery
 
 ### Database Backups
-- **Frequency**: Continuous (WAL-G) + Daily full
-- **Retention**: 30 days daily, 12 months monthly, 7 years yearly
+
+```bash
+# Manual backup
+docker-compose -f docker-compose.prod.yml exec backend \
+  /app/scripts/backup.sh backup
+
+# List backups
+docker-compose -f docker-compose.prod.yml exec backend \
+  /app/scripts/backup.sh list
+
+# Restore
+docker-compose -f docker-compose.prod.yml exec backend \
+  /app/scripts/backup.sh restore --file /backups/medichain_20241207_020000.sql.gz
+```
+
+**Backup Strategy:**
+- **Frequency**: Daily full (2 AM UTC) + Continuous WAL archiving
+- **Retention**: 30 daily, 12 weekly, 12 monthly, 7 yearly
+- **Storage**: Primary (local volume) + Secondary (S3/GCS)
+- **Encryption**: GPG at rest
 - **Testing**: Monthly restore test to staging
-- **RPO**: < 1 minute (WAL-G)
-- **RTO**: < 30 minutes
+
+See `docs/DATABASE_BACKUP.md` for full procedures.
 
 ### Application State
 - **Stateless**: Backend/frontend stateless (sessions in Redis)
-- **Config**: GitOps (all config in repo)
-- **Secrets**: External secret manager
+- **Config**: GitOps (all config in repo, secrets external)
+- **Secrets**: External secret manager (HashiCorp Vault, AWS Secrets Manager, etc.)
 
 ### DR Plan
 1. Detect failure (monitoring alert)
 2. Assess scope (single region vs multi-region)
-3. Failover to standby (DNS switch, 5 min)
+3. Failover to standby (DNS switch, < 5 min)
 4. Verify data integrity
 5. Communicate status
 6. Post-incident review
@@ -791,42 +763,41 @@ alembic upgrade head
 kubectl rollout undo deployment/medichain-backend -n medichain
 
 # Docker Compose
-docker-compose pull backend:v1.0.0  # Previous tag
-docker-compose up -d backend
+docker-compose -f docker-compose.prod.yml pull backend:v1.0.0
+docker-compose -f docker-compose.prod.yml up -d backend
 
 # Verify
-curl https://api.medichain.ai/health
+curl -f https://api.medichain.ai/health
 ```
 
 ### Frontend Rollback
 ```bash
 # Vercel/Netlify: Instant rollback via dashboard
 # Kubernetes: Same as backend
-# Docker: Same as backend
+# Docker Compose: Same as backend
 ```
 
 ### Database Rollback
 ```bash
-# Alembic downgrade (if safe)
+# Alembic downgrade (if safe, no data loss)
 alembic downgrade -1
 
-# Point-in-time recovery (preferred)
-# Use managed service PITR
+# Point-in-time recovery (preferred for data safety)
+# Use managed service PITR (RDS, Cloud SQL, etc.)
 ```
 
 ## Performance Tuning
 
 ### Database
 ```sql
--- Indexes (already in schema)
--- Connection pooling
+-- Connection pooling (PgBouncer recommended)
 -- Read replicas for analytics queries
 -- Partitioning for large tables (stock_movements, consumption)
+-- Indexes already defined in migrations
 ```
 
-### Caching Strategy
+### Caching Strategy (Redis)
 ```python
-# Redis caching
 CACHE_TTL = {
     "hospital_list": 300,           # 5 min
     "medicine_catalog": 3600,       # 1 hour
@@ -841,8 +812,40 @@ CACHE_TTL = {
 - Pagination on all list endpoints
 - Field selection (`?fields=id,name,status`)
 - ETags for conditional requests
-- Compression (gzip/brotli)
-- Connection pooling
+- Gzip/Brotli compression (Nginx)
+- Connection pooling (SQLAlchemy, Redis)
+
+### Frontend
+- Code splitting (Vite manualChunks)
+- Source maps for debugging
+- CDN for static assets
+- Service worker for offline support (optional)
+
+## Security Checklist
+
+### Pre-Deployment
+- [ ] SECRET_KEY generated with `openssl rand -hex 32`
+- [ ] Database passwords strong and unique per environment
+- [ ] Redis password set
+- [ ] CORS_ORIGINS restricted to production domains only
+- [ ] SENTRY_DSN configured
+- [ ] SSL certificates valid and auto-renewing
+- [ ] Security headers configured in Nginx
+- [ ] Rate limiting enabled (auth: 10/min, API: 100/sec)
+- [ ] OpenAPI docs disabled in production
+
+### Network
+- [ ] Database not publicly accessible
+- [ ] Redis not publicly accessible
+- [ ] Backend only accessible via Nginx
+- [ ] Internal Docker network isolated
+- [ ] Firewall rules restrictive
+
+### Monitoring
+- [ ] Health checks configured in load balancer
+- [ ] Alerting on error rates, latency, disk, memory
+- [ ] Log aggregation (ELK/Loki/CloudWatch)
+- [ ] Audit logging for sensitive operations
 
 ## Troubleshooting
 
@@ -856,25 +859,72 @@ CACHE_TTL = {
 | JWT invalid | Clock skew, secret mismatch | Sync NTP, verify SECRET_KEY |
 | Forecast slow | Large history, no indexes | Add indexes, limit history window |
 | Map not loading | Leaflet CSS missing, CSP | Import Leaflet CSS, check CSP headers |
+| 502 Bad Gateway | Backend not healthy | Check backend logs, health endpoint |
+| SSL certificate error | Expired or wrong domain | Renew cert, check certbot logs |
 
 ### Debug Commands
+
 ```bash
-# Backend logs
+# Backend logs (K8s)
 kubectl logs -n medichain -l app=medichain-backend --tail=100 -f
 
+# Backend logs (Docker Compose)
+docker-compose -f docker-compose.prod.yml logs -f backend --tail=100
+
 # Database query
-kubectl exec -n medichain deploy/medichain-backend -- python -c "
-from app.db.session import get_db
+docker-compose -f docker-compose.prod.yml exec backend python -c "
+from app.core.database import async_session_maker
 from sqlalchemy import text
-async for db in get_db():
-    result = await db.execute(text('SELECT * FROM hospitals LIMIT 5'))
-    print(result.fetchall())
+import asyncio
+async def q():
+    async with async_session_maker() as db:
+        result = await db.execute(text('SELECT * FROM hospitals LIMIT 5'))
+        print(result.fetchall())
+asyncio.run(q())
 "
 
 # Redis keys
-kubectl exec -n medichain deploy/redis -- redis-cli KEYS "medichain:*"
+docker-compose -f docker-compose.prod.yml exec redis redis-cli -a \$REDIS_PASSWORD KEYS "medichain:*"
 
 # Check migrations
-alembic current
-alembic history
+docker-compose -f docker-compose.prod.yml exec backend alembic current
+docker-compose -f docker-compose.prod.yml exec backend alembic history
+
+# Nginx config test
+docker-compose -f docker-compose.prod.yml exec nginx nginx -t
+
+# Disk space
+docker-compose -f docker-compose.prod.yml exec backend df -h /
+
+# Memory usage
+docker stats --no-stream
+```
+
+## Quick Start Commands
+
+```bash
+# Local development
+docker-compose up -d
+docker-compose exec backend alembic upgrade head
+docker-compose exec backend python scripts/seed_data.py
+
+# Production deployment
+./scripts/generate_secrets.py  # Save outputs!
+docker-compose -f docker-compose.prod.yml up -d --build
+docker-compose -f docker-compose.prod.yml exec backend alembic upgrade head
+
+# Verify deployment
+curl -f https://api.medichain.ai/health
+curl -f https://app.medichain.ai/
+
+# View logs
+docker-compose -f docker-compose.prod.yml logs -f
+
+# Backup
+docker-compose -f docker-compose.prod.yml exec backend /app/scripts/backup.sh backup
+
+# Update
+docker-compose -f docker-compose.prod.yml pull
+docker-compose -f docker-compose.prod.yml up -d
+docker-compose -f docker-compose.prod.yml exec backend alembic upgrade head
 ```

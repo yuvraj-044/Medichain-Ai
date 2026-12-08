@@ -655,7 +655,7 @@ class ExpiryService:
 
         stmt = select(
             Consumption.medicine_id,
-            func.sum(Consumption.quantity_consumed).label("total_consumed")
+            func.sum(Consumption.quantity).label("total_consumed")
         ).where(
             and_(
                 Consumption.hospital_id == hospital_id,

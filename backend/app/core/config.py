@@ -1,6 +1,7 @@
 from functools import lru_cache
 from typing import List, Dict
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator
 
 
 class Settings(BaseSettings):
@@ -29,6 +30,29 @@ class Settings(BaseSettings):
 
     # CORS
     CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://localhost:3000"]
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def validate_cors_origins(cls, v: List[str], info) -> List[str]:
+        """Validate CORS origins - no wildcards allowed in production."""
+        # Check if we're in production mode
+        app_env = info.data.get("APP_ENV", "development") if info.data else "development"
+
+        if app_env == "production":
+            # In production, no wildcard origins allowed
+            for origin in v:
+                if origin == "*" or origin.endswith(".*"):
+                    raise ValueError(
+                        f"Wildcard CORS origin '{origin}' not allowed in production. "
+                        "Specify exact origins like 'https://app.medichain.ai'"
+                    )
+            # Ensure HTTPS in production
+            for origin in v:
+                if not origin.startswith("https://"):
+                    raise ValueError(
+                        f"CORS origin '{origin}' must use HTTPS in production"
+                    )
+        return v
 
     # AI Configuration
     FORECAST_HORIZONS: List[int] = [7, 14, 30, 60, 90]

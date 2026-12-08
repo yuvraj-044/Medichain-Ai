@@ -93,9 +93,7 @@ async def get_current_user(
 
 def require_permission(permission: str):
     async def permission_checker(current_user: User = Depends(get_current_user)) -> User:
-        if "*" in current_user.permissions:
-            return current_user
-        if permission not in current_user.permissions:
+        if not current_user.has_permission(permission):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Permission '{permission}' required",
