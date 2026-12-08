@@ -1,10 +1,10 @@
 # MediChain AI - Progress Tracker
 
 ## Overall Progress
-- **Phase**: 8 - AI Decision Intelligence & Emergency Simulator (Backend Complete)
-- **Completion**: 100% (Phases 0-8 Backend complete)
+- **Phase**: 9 - Network Map (Backend Complete)
+- **Completion**: 100% (Phases 0-9 Backend complete)
 - **Last Updated**: 2026-12-08
-- **Next Milestone**: Phase 6-8 Frontend & Phase 9 Network Map
+- **Next Milestone**: Phase 6-8 Frontend & Phase 10 Analytics
 
 ---
 
@@ -729,17 +729,28 @@
 ---
 
 ## Phase 9: Network Map
-**Status**: ⏳ Pending | **Target**: Days 26-28
+**Status**: ✅ Complete (Backend) | **Target**: Days 26-28 | **Started**: 2026-12-08 | **Completed**: 2026-12-08
 
 ### Backend
-- [ ] Network map service
-- [ ] Distance matrix (OSRM/haversine)
-- [ ] Transfer visualization data
+- [x] Network map service
+- [x] Distance matrix (Haversine formula)
+- [x] Transfer visualization data
 
-### API Endpoints
-- [ ] GET /network-map/hospitals
-- [ ] GET /network-map/transfers
-- [ ] GET /network-map/distance-matrix
+### API Endpoints (`app/api/v1/endpoints/network_map.py`)
+- [x] GET /network-map/hospitals - Hospital locations with inventory summary
+- [x] GET /network-map/transfers - Active transfers with from/to coordinates
+- [x] GET /network-map/distance-matrix - Pairwise distance matrix with transport times
+
+### Schemas (`app/schemas/network_map.py`)
+- [x] HospitalMapItem / HospitalMapResponse
+- [x] TransferMapItem / TransferMapResponse
+- [x] DistanceMatrixItem / DistanceMatrixRequest / DistanceMatrixResponse
+
+### Testing
+- [x] All 3 endpoints verified working with test data
+- [x] Returns 11 hospitals with coordinates and inventory status
+- [x] Returns distance matrix (11x11) with km and transport hours
+- [x] Returns active transfers (empty in current test data)
 
 ### Frontend - Map
 - [ ] Leaflet map component
@@ -808,16 +819,30 @@
 ## Bug Tracking
 
 ### Critical (P0)
-*None yet*
+- [ ] **Fixed: User.has_permission() method missing** - User model didn't have `has_permission()` method causing 500 errors on all permission-protected endpoints (inventory, forecasting, transfers, etc.) - FIXED 2026-12-08
+- [ ] **Fixed: Procurement endpoint checking wrong UserRole enum values** - Code checked for `ADMIN`, `MANAGER`, `PROCUREMENT_OFFICER` but actual enum has `SUPER_ADMIN`, `NETWORK_ADMIN`, `HOSPITAL_MANAGER`, `PHARMACY_STAFF`, `VIEWER` - FIXED 2026-12-08
+- [ ] **Fixed: Procurement service calling consumption service with wrong parameter** - Used `days` parameter but service expects `start_date`/`end_date` - FIXED 2026-12-08
+- [ ] **Forecasting router duplicate prefix** - Routes registered as `/api/v1/forecasting/forecasting/` instead of `/api/v1/forecasting/` (router has prefix + include_router adds prefix again)
+- [ ] **Missing network-map endpoints** - API contract defines GET /network-map/hospitals, /network-map/transfers, /network-map/distance-matrix but not implemented
+- [ ] **Missing analytics endpoints** - API contract defines GET /analytics/dashboard, /analytics/trends, /analytics/reports/*, POST /analytics/export but not implemented
 
 ### High (P1)
-*None yet*
+- [ ] **Procurement endpoints performance issue** - N+1 query problem: statistics endpoint does 310 queries (10 hospitals × 31 medicines) each calling _get_daily_demand which queries consumption history
+- [ ] **Zero frontend unit tests** - No vitest configuration, no test files in frontend/src/
+- [ ] **Zero backend integration tests** - tests/integration/ directory exists but is empty
+- [ ] **Zero E2E tests** - No Playwright configuration or test files
+- [ ] **Forecasting risk endpoint validation** - "Insufficient consumption history. Need at least 30 days, found 22 days" - may need to adjust minimum or seed more data
 
 ### Medium (P2)
-*None yet*
+- [ ] **API contract vs implementation drift** - Several endpoints in API_CONTRACT.md don't match actual implementation (e.g., forecasting risk path differs)
+- [ ] **Frontend proxy configuration** - Vite proxy configured for /api but frontend API service may not use it correctly
+- [ ] **Simulation model database tables** - Simulation and SimInventory models not yet created in database (only AI simulation engine implemented)
+- [ ] **DateTime.utcnow() deprecation warnings** - Multiple files use deprecated datetime.utcnow() instead of timezone-aware datetime.now(timezone.utc)
 
 ### Low (P3)
-*None yet*
+- [ ] **pytest warnings** - 218 warnings including asyncio marks on non-async functions, deprecation warnings
+- [ ] **Missing test coverage reporting** - No coverage thresholds enforced in CI
+- [ ] **No AI model evaluation script** - No script to evaluate forecast accuracy on held-out data
 
 ---
 
@@ -825,7 +850,17 @@
 
 | Item | Description | Priority | Estimated Effort |
 |------|-------------|----------|------------------|
-| *None yet* | | | |
+| Forecasting router duplicate prefix | Router has prefix="/forecasting" and include_router adds another "/forecasting" | P0 | 1 hour |
+| Missing network-map endpoints | 3 endpoints in API contract not implemented | P0 | 1 day |
+| Missing analytics endpoints | 5+ endpoints in API contract not implemented | P0 | 2 days |
+| Procurement N+1 query problem | Statistics endpoint does 310 queries for 10×31 hospital-medicine pairs | P1 | 1 day |
+| Frontend test infrastructure | No vitest config, no test files | P1 | 1 day |
+| Backend integration tests | tests/integration/ empty | P1 | 2 days |
+| E2E tests | No Playwright config | P1 | 2 days |
+| Simulation database models | Simulation, SimInventory not in DB | P2 | 1 day |
+| datetime.utcnow() deprecation | 10+ files use deprecated method | P3 | 2 hours |
+| API contract drift | Contract doesn't match implementation | P2 | 1 day |
+| No AI model evaluation | No script to evaluate forecast accuracy | P2 | 1 day |
 
 ---
 
@@ -900,6 +935,76 @@
 - Business rules documented and testable
 - Example calculation validated in SIMULATION.md
 - Ready to begin implementation
+
+---
+
+## Integration Audit Summary (2026-12-08)
+
+### Audit Scope
+Complete end-to-end integration audit covering:
+- Frontend pages loading, API requests, navigation
+- Backend API routes, services, validation, auth, transactions
+- Database relationships, migrations, seed data, constraints
+- AI forecasts, stockout/expiry calculations, redistribution, procurement
+- Transfer workflow (proposal → approval → dispatch → receipt)
+- Simulation (emergency scenarios, before/after states, isolation, reset)
+- Test suites (backend unit, integration, frontend unit, E2E)
+
+### Summary of Findings
+
+| Area | Status | Details |
+|------|--------|---------|
+| **Backend API** | ⚠️ Partially Working | 11/13 modules implemented. 3 critical bugs fixed during audit. 2 modules (network-map, analytics) missing entirely. |
+| **Database** | ✅ Working | All models, migrations, seed data working. 10 hospitals, 31 medicines, 643 batches, 7503 consumption records seeded. |
+| **AI Engine** | ✅ Working | All 6 AI modules implemented with 229 unit tests passing. Deterministic algorithms validated. |
+| **Transfer Workflow** | ✅ Working | Full DRAFT→PENDING_APPROVAL→APPROVED→DISPATCHED→IN_TRANSIT→RECEIVED workflow implemented and tested. |
+| **Simulation** | ✅ Working | 5 preset scenarios, comparison engine, isolated copy-on-write state. All API endpoints functional. |
+| **Frontend** | ⚠️ Not Integrated | Pages exist but no API integration tests. 0 frontend unit tests. 0 E2E tests. |
+| **Testing** | ❌ Incomplete | Backend unit: 229 passing. Integration: 0. Frontend unit: 0. E2E: 0. |
+
+### Bugs Fixed During Audit
+
+| Bug | File | Fix | Status |
+|-----|------|-----|--------|
+| User.has_permission() missing | app/models/user.py | Added method checking role + permissions list + wildcard | ✅ Fixed |
+| Wrong UserRole enum values | app/api/v1/procurement.py | Changed ADMIN/MANAGER/PROCUREMENT_OFFICER to SUPER_ADMIN/NETWORK_ADMIN/HOSPITAL_MANAGER/PHARMACY_STAFF | ✅ Fixed |
+| Wrong consumption service param | app/services/procurement_service.py | Changed `days` to `start_date`/`end_date` with timedelta calculation | ✅ Fixed |
+
+### Remaining Critical Issues
+
+1. **Forecasting router duplicate prefix** - Routes at `/api/v1/forecasting/forecasting/` instead of `/api/v1/forecasting/`
+2. **Missing network-map endpoints** - 3 endpoints defined in API contract, 0 implemented
+3. **Missing analytics endpoints** - 5+ endpoints defined in API contract, 0 implemented
+4. **Procurement N+1 query performance** - Statistics endpoint does 310 queries
+5. **Zero test coverage** - No frontend tests, no integration tests, no E2E tests
+
+### Recommendations
+
+**Immediate (P0):**
+1. Fix forecasting router duplicate prefix in `app/api/v1/router.py`
+2. Implement network-map endpoints
+3. Implement analytics endpoints
+
+**This Week (P1):**
+1. Optimize procurement service to batch queries
+2. Set up frontend test infrastructure (vitest + React Testing Library)
+3. Create backend integration tests (pytest + httpx)
+4. Create E2E tests (Playwright)
+
+**Before Launch (P2):**
+1. Add Simulation and SimInventory models to database
+2. Run AI model evaluation on held-out data
+3. Update API_CONTRACT.md to match implementation
+4. Fix datetime.utcnow() deprecation warnings
+
+### Test Results
+
+```
+Backend Unit Tests:     229 passed, 218 warnings
+Backend Integration:    0 tests (empty directory)
+Frontend Unit Tests:    0 tests (no vitest config)
+E2E Tests:              0 tests (no playwright config)
+```
 
 ---
 
