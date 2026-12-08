@@ -136,8 +136,8 @@ async def generate_recommendations(
 
     Does NOT automatically create purchase orders - generates recommendations for authorized personnel.
     """
-    # Check permissions: only admins, managers, and procurement officers can generate
-    if current_user.role not in [UserRole.ADMIN, UserRole.MANAGER, UserRole.PROCUREMENT_OFFICER]:
+    # Check permissions: only admins, managers, and pharmacy staff can generate
+    if current_user.role not in [UserRole.SUPER_ADMIN, UserRole.NETWORK_ADMIN, UserRole.HOSPITAL_MANAGER, UserRole.PHARMACY_STAFF]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Insufficient permissions to generate procurement recommendations"

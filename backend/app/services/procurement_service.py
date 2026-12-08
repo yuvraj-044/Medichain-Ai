@@ -186,10 +186,17 @@ class ProcurementService:
         history_days: int = 90,
     ) -> Tuple[float, List[float]]:
         """Get average daily demand and history"""
-        result = await self.consumption_service.get_consumption_history(
+        from datetime import date, timedelta
+        end_date = date.today()
+        start_date = end_date - timedelta(days=history_days)
+
+        result, _ = await self.consumption_service.get_consumption_history(
             hospital_id=hospital_id,
             medicine_id=medicine_id,
-            days=history_days,
+            start_date=start_date,
+            end_date=end_date,
+            page=1,
+            size=1000,
         )
         if not result:
             return 0.0, []

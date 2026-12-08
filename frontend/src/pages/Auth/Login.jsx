@@ -1,180 +1,189 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
-import { useNotification } from '../../contexts/NotificationContext'
-import { Pill, Eye, EyeOff, Loader2 } from 'lucide-react'
+import {
+  Building2,
+  Pill,
+  Lock,
+  User,
+  Mail,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  CheckCircle,
+  Loader2,
+} from 'lucide-react'
 import { clsx } from 'clsx'
+import { Card, Button, Input, Alert } from '../../components/common'
 
 export default function Login() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { login } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [rememberMe, setRememberMe] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
-  const [errors, setErrors] = useState({})
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
 
-  const { login } = useAuth()
-  const { error: notifyError } = useNotification()
-  const navigate = useNavigate()
-
-  const validateForm = () => {
-    const newErrors = {}
-    if (!email) {
-      newErrors.email = 'Email is required'
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      newErrors.email = 'Invalid email format'
-    }
-    if (!password) {
-      newErrors.password = 'Password is required'
-    } else if (password.length < 8) {
-      newErrors.password = 'Password must be at least 8 characters'
-    }
-    setErrors(newErrors)
-    return Object.keys(newErrors).length === 0
-  }
+  const from = location.state?.from?.pathname || '/'
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!validateForm()) return
+    setError(null)
+    setLoading(true)
 
-    setIsLoading(true)
     try {
-      await login(email, password)
-      navigate('/')
+      await login(email, password, rememberMe)
+      navigate(from, { replace: true })
     } catch (err) {
-      const message = err.response?.data?.message || 'Login failed. Please check your credentials.'
-      notifyError(message)
-      if (err.response?.data?.details) {
-        setErrors(err.response.data.details)
-      }
+      setError(err.response?.data?.detail || 'Invalid email or password')
     } finally {
-      setIsLoading(false)
+      setLoading(false)
+    }
+  }
+
+  const handleDemoLogin = async (role) => {
+    setError(null)
+    setLoading(true)
+
+    const demoCredentials = {
+      admin: { email: 'admin@medichain.ai', password: 'demo123' },
+      manager: { email: 'manager@medichain.ai', password: 'demo123' },
+      staff: { email: 'staff@medichain.ai', password: 'demo123' },
+    }
+
+    try {
+      await login(demoCredentials[role].email, demoCredentials[role].password, true)
+      navigate(from, { replace: true })
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Demo login failed')
+    } finally {
+      setLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-neutral-50 dark:bg-neutral-950 px-4">
+    <div className="min-h-screen flex items-center justify-center bg-neutral-50 dark:bg-neutral-900 px-4">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 mb-4">
-            <div className="w-12 h-12 rounded-xl bg-primary-500 flex items-center justify-center">
-              <Pill className="w-7 h-7 text-white" />
-            </div>
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary-500 mb-4">
+            <Building2 className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-3xl font-bold text-neutral-900 dark:text-white">MediChain AI</h1>
-          <p className="text-neutral-500 dark:text-neutral-400 mt-2">
-            Healthcare Medicine Supply Intelligence Platform
-          </p>
+          <p className="text-neutral-500 dark:text-neutral-400 mt-2">Healthcare Medicine Supply Intelligence</p>
         </div>
 
-        {/* Login form */}
-        <div className="card p-6 sm:p-8">
-          <h2 className="text-xl font-semibold text-neutral-900 dark:text-white mb-6 text-center">
-            Sign in to your account
-          </h2>
+        {/* Login Card */}
+        <Card className="p-8">
+          <div className="mb-6">
+            <h2 className="text-xl font-semibold text-neutral-900 dark:text-white">Welcome back</h2>
+            <p className="text-neutral-500 dark:text-neutral-400 mt-1">Sign in to access your dashboard</p>
+          </div>
 
-          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-            {/* Email */}
-            <div>
-              <label htmlFor="email" className="label">
-                Email address
-              </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value)
-                  if (errors.email) setErrors((prev) => ({ ...prev, email: '' }))
-                }}
-                className={clsx('input', errors.email && 'border-danger-500 focus:border-danger-500 focus:ring-danger-500/20')}
-                placeholder="user@hospital.com"
-                disabled={isLoading}
-                aria-invalid={errors.email ? 'true' : 'false'}
-                aria-describedby={errors.email ? 'email-error' : undefined}
-              />
-              {errors.email && (
-                <p id="email-error" className="form-error" role="alert">
-                  {errors.email}
-                </p>
-              )}
-            </div>
+          {error && (
+            <Alert variant="danger" className="mb-6" onClose={() => setError(null)}>
+              <AlertCircle className="w-5 h-5" />
+              {error}
+            </Alert>
+          )}
 
-            {/* Password */}
-            <div>
-              <label htmlFor="password" className="label">
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value)
-                    if (errors.password) setErrors((prev) => ({ ...prev, password: '' }))
-                  }}
-                  className={clsx('input pr-10', errors.password && 'border-danger-500 focus:border-danger-500 focus:ring-danger-500/20')}
-                  placeholder="••••••••"
-                  disabled={isLoading}
-                  aria-invalid={errors.password ? 'true' : 'false'}
-                  aria-describedby={errors.password ? 'password-error' : undefined}
-                />
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <Input
+              label="Email"
+              type="email"
+              name="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Enter your email"
+              leftIcon={<Mail className="w-4 h-4" />}
+              required
+              autoComplete="email"
+              disabled={loading}
+            />
+
+            <Input
+              label="Password"
+              type={showPassword ? 'text' : 'password'}
+              name="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter your password"
+              leftIcon={<Lock className="w-4 h-4" />}
+              rightIcon={
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
                 >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
-              </div>
-              {errors.password && (
-                <p id="password-error" className="form-error" role="alert">
-                  {errors.password}
-                </p>
-              )}
+              }
+              required
+              autoComplete="current-password"
+              disabled={loading}
+            />
+
+            <div className="flex items-center justify-between">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 text-primary-500 border-neutral-300 rounded focus:ring-primary-500"
+                />
+                <span className="text-sm text-neutral-700 dark:text-neutral-300">Remember me</span>
+              </label>
+              <a href="/forgot-password" className="text-sm text-primary-600 hover:underline">Forgot password?</a>
             </div>
 
-            {/* Submit button */}
-            <button
-              type="submit"
-              className="w-full btn-primary py-3"
-              disabled={isLoading}
-            >
-              {isLoading ? (
-                <span className="flex items-center justify-center gap-2">
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  Signing in...
-                </span>
-              ) : (
-                'Sign in'
-              )}
-            </button>
+            <Button type="submit" className="w-full" loading={loading} leftIcon={loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}>
+              {loading ? 'Signing in...' : 'Sign In'}
+            </Button>
           </form>
 
-          {/* Demo credentials */}
-          <div className="mt-6 p-4 bg-neutral-50 dark:bg-neutral-900/50 rounded-lg border border-neutral-200 dark:border-neutral-700">
-            <p className="text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-2">
-              Demo Credentials
-            </p>
-            <div className="space-y-1 text-xs text-neutral-600 dark:text-neutral-400 font-mono">
-              <p><strong>Admin:</strong> admin@medichain.ai / admin123</p>
-              <p><strong>Manager:</strong> manager@citygeneral.com / manager123</p>
-              <p><strong>Staff:</strong> staff@citygeneral.com / staff123</p>
-              <p><strong>Viewer:</strong> viewer@citygeneral.com / viewer123</p>
+          {/* Demo Accounts */}
+          <div className="mt-8 pt-6 border-t border-neutral-200 dark:border-neutral-700">
+            <p className="text-sm text-neutral-500 dark:text-neutral-400 text-center mb-4">Demo Accounts</p>
+            <div className="grid grid-cols-3 gap-3">
+              <button
+                type="button"
+                onClick={() => handleDemoLogin('admin')}
+                disabled={loading}
+                className="p-3 text-center border border-neutral-200 dark:border-neutral-700 rounded-lg hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-colors disabled:opacity-50"
+              >
+                <div className="font-medium text-neutral-900 dark:text-white">Admin</div>
+                <div className="text-xs text-neutral-500 dark:text-neutral-400">Full Access</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDemoLogin('manager')}
+                disabled={loading}
+                className="p-3 text-center border border-neutral-200 dark:border-neutral-700 rounded-lg hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-colors disabled:opacity-50"
+              >
+                <div className="font-medium text-neutral-900 dark:text-white">Manager</div>
+                <div className="text-xs text-neutral-500 dark:text-neutral-400">Network Manager</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDemoLogin('staff')}
+                disabled={loading}
+                className="p-3 text-center border border-neutral-200 dark:border-neutral-700 rounded-lg hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-colors disabled:opacity-50"
+              >
+                <div className="font-medium text-neutral-900 dark:text-white">Staff</div>
+                <div className="text-xs text-neutral-500 dark:text-neutral-400">Pharmacy Staff</div>
+              </button>
             </div>
           </div>
-        </div>
+        </Card>
 
         {/* Footer */}
-        <p className="text-center text-sm text-neutral-500 dark:text-neutral-400 mt-6">
-          © 2024 MediChain AI. All rights reserved.
-        </p>
+        <div className="text-center mt-6 text-sm text-neutral-500 dark:text-neutral-400">
+          <p>MediChain AI - Hackathon Prototype</p>
+          <p className="mt-1">Built with React, FastAPI, and AI/ML</p>
+        </div>
       </div>
     </div>
   )

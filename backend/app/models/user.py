@@ -119,5 +119,32 @@ class User(BaseModel):
         lazy="selectin",
     )
 
+    def has_permission(self, permission: str) -> bool:
+        """
+        Check if user has a specific permission.
+
+        SUPER_ADMIN has all permissions.
+        Other roles check their permissions list.
+
+        Args:
+            permission: Permission string to check (e.g., "inventory:read")
+
+        Returns:
+            True if user has permission, False otherwise
+        """
+        # SUPER_ADMIN has all permissions
+        if self.role == UserRole.SUPER_ADMIN:
+            return True
+
+        # Check explicit permissions list
+        if self.permissions and permission in self.permissions:
+            return True
+
+        # Check wildcard permission
+        if self.permissions and "*" in self.permissions:
+            return True
+
+        return False
+
     def __repr__(self) -> str:
         return f"<User(id={self.id}, email={self.email}, role={self.role})>"

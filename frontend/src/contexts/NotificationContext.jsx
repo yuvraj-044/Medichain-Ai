@@ -1,61 +1,142 @@
-import { createContext, useContext, useCallback } from 'react'
-import toast from 'react-hot-toast'
+import { createContext, useContext, useState, useCallback, useEffect } from 'react'
+import { api } from '../services/api'
 
 const NotificationContext = createContext(null)
 
 export function NotificationProvider({ children }) {
-  const notify = useCallback((message, options = {}) => {
-    return toast(message, options)
+  const [notifications, setNotifications] = useState([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [loading, setLoading] = useState(false)
+  const [permissionGranted, setPermissionGranted] = useState(false)
+
+  // Check notification permission on mount
+  useEffect(() => {
+    if ('Notification' in window) {
+      setPermissionGranted(Notification.permission === 'granted')
+    }
   }, [])
 
-  const success = useCallback((message, options = {}) => {
-    return toast.success(message, options)
+  // Request notification permission
+  const requestPermission = useCallback(async () => {
+    if (!('Notification' in window)) {
+      console.warn('Notifications not supported')
+      return false
+    }
+
+    if (Notification.permission === 'granted') {
+      setPermissionGranted(true)
+      return true
+    }
+
+    if (Notification.permission === 'denied') {
+      return false
+    }
+
+    const permission = await Notification.requestPermission()
+    const granted = permission === 'granted'
+    setPermissionGranted(granted)
+    return granted
   }, [])
 
-  const error = useCallback((message, options = {}) => {
-    return toast.error(message, options)
-  }, [])
+  // Show local notification
+  const showNotification = useCallback((title, options = {}) => {
+    if (!permissionGranted) return
 
-  const warning = useCallback((message, options = {}) => {
-    return toast(message, {
-      icon: '⚠️',
-      style: {
-        background: 'var(--color-warning-50)',
-        color: 'var(--color-warning-700)',
-        border: '1px solid var(--color-warning-200)',
-      },
+    const notification = new Notification(title, {
+      icon: '/favicon.ico',
+      badge: '/favicon.ico',
       ...options,
     })
+
+    // Auto close after 5 seconds
+    setTimeout(() => notification.close(), 5000)
+
+    return notification
+  }, [permissionGranted])
+
+  // Fetch notifications from API
+  const fetchNotifications = useCallback(async (params = {}) => {
+    setLoading(true)
+    try {
+      const response = await api.get('/notifications', { params })
+      setNotifications(response.data.data || response.data)
+      setUnreadCount(response.data.unread_count || 0)
+      return response.data
+    } catch (err) {
+      console.error('Failed to fetch notifications:', err)
+      return { data: [], unread_count: 0 }
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
-  const info = useCallback((message, options = {}) => {
-    return toast(message, {
-      icon: 'ℹ️',
-      style: {
-        background: 'var(--color-info-50)',
-        color: 'var(--color-info-700)',
-        border: '1px solid var(--color-info-200)',
-      },
-      ...options,
-    })
+  // Mark notification as read
+  const markAsRead = useCallback(async (id) => {
+    try {
+      await api.put(`/notifications/${id}/read`)
+      setNotifications(prev =>
+        prev.map(n => n.id === id ? { ...n, read: true } : n)
+      )
+      setUnreadCount(prev => Math.max(0, prev - 1))
+    } catch (err) {
+      console.error('Failed to mark notification as read:', err)
+    }
   }, [])
 
-  const dismiss = useCallback((toastId) => {
-    toast.dismiss(toastId)
+  // Mark all as read
+  const markAllAsRead = useCallback(async () => {
+    try {
+      await api.put('/notifications/read-all')
+      setNotifications(prev => prev.map(n => ({ ...n, read: true })))
+      setUnreadCount(0)
+    } catch (err) {
+      console.error('Failed to mark all as read:', err)
+    }
   }, [])
 
-  const dismissAll = useCallback(() => {
-    toast.dismiss()
+  // Delete notification
+  const deleteNotification = useCallback(async (id) => {
+    try {
+      await api.delete(`/notifications/${id}`)
+      setNotifications(prev => prev.filter(n => n.id !== id))
+    } catch (err) {
+      console.error('Failed to delete notification:', err)
+    }
+  }, [])
+
+  // Add notification (for real-time updates)
+  const addNotification = useCallback((notification) => {
+    setNotifications(prev => [notification, ...prev])
+    setUnreadCount(prev => prev + 1)
+
+    // Show browser notification if tab not focused
+    if (document.hidden && permissionGranted) {
+      showNotification(notification.title, {
+        body: notification.message,
+        tag: notification.id,
+      })
+    }
+  }, [permissionGranted, showNotification])
+
+  // Clear all notifications
+  const clearAll = useCallback(() => {
+    setNotifications([])
+    setUnreadCount(0)
   }, [])
 
   const value = {
-    notify,
-    success,
-    error,
-    warning,
-    info,
-    dismiss,
-    dismissAll,
+    notifications,
+    unreadCount,
+    loading,
+    permissionGranted,
+    requestPermission,
+    showNotification,
+    fetchNotifications,
+    markAsRead,
+    markAllAsRead,
+    deleteNotification,
+    addNotification,
+    clearAll,
   }
 
   return (
@@ -65,10 +146,10 @@ export function NotificationProvider({ children }) {
   )
 }
 
-export function useNotification() {
+export function useNotifications() {
   const context = useContext(NotificationContext)
   if (!context) {
-    throw new Error('useNotification must be used within a NotificationProvider')
+    throw new Error('useNotifications must be used within a NotificationProvider')
   }
   return context
 }
