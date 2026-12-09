@@ -77,24 +77,23 @@ export function BarChart({
   const isHorizontal = layout === 'horizontal'
 
   return (
-    <div className={clsx('bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-700', className)}>
+    <div className={clsx('w-full', className)}>
       {(title || subtitle) && (
-        <div className="p-5 border-b border-neutral-200 dark:border-neutral-700">
-          {title && <h3 className="text-lg font-semibold text-neutral-900 dark:text-white">{title}</h3>}
-          {subtitle && <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">{subtitle}</p>}
+        <div className="mb-3">
+          {title && <h3 className="text-base font-semibold text-neutral-900 dark:text-white">{title}</h3>}
+          {subtitle && <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">{subtitle}</p>}
         </div>
       )}
-      <div className="p-5">
-        <ChartContainer height={height - (title || subtitle ? 60 : 0)}>
+      <ChartContainer height={height}>
+        <RechartsBarChart
+          data={data}
+          layout={isHorizontal ? 'horizontal' : 'vertical'}
+          margin={defaultChartProps.margin}
+          barGap={barGap}
+          barCategoryGap={barCategoryGap}
+          {...props}
+        >
           {gradientDefs}
-          <RechartsBarChart
-            data={data}
-            layout={isHorizontal ? 'horizontal' : 'vertical'}
-            margin={defaultChartProps.margin}
-            barGap={barGap}
-            barCategoryGap={barCategoryGap}
-            {...props}
-          >
             {showGrid && <CartesianGrid {...gridStyles} vertical={isHorizontal} />}
             {referenceLines.map((line, i) => (
               <ReferenceLine key={i} {...line} />
@@ -139,9 +138,8 @@ export function BarChart({
             {showTooltip && <Tooltip content={defaultChartProps.tooltip.content} formatter={tooltipFormatter} />}
             {showLegend && <Legend wrapper={defaultChartProps.legend.wrapper} />}
             {renderedSeries}
-          </RechartsBarChart>
-        </ChartContainer>
-      </div>
+        </RechartsBarChart>
+      </ChartContainer>
     </div>
   )
 }

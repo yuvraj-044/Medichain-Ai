@@ -71,10 +71,19 @@ def require_permission(permission: str):
 
 
 def require_role(*roles):
+    # Support both require_role(UserRole.A, UserRole.B) and require_role([UserRole.A, UserRole.B])
+    normalized_roles = []
+    for r in roles:
+        if isinstance(r, (list, tuple, set)):
+            for item in r:
+                normalized_roles.append(item.value if hasattr(item, "value") else item)
+        else:
+            normalized_roles.append(r.value if hasattr(r, "value") else r)
+
     async def role_checker(
         current_user: User = Depends(get_current_active_user),
     ) -> User:
-        if current_user.role.value not in roles:
+        if current_user.role.value not in normalized_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Role {current_user.role.value} not authorized",

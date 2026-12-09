@@ -14,23 +14,20 @@ export function CustomTooltip({ active, payload, label, formatter, color }) {
 
   return (
     <div
-      className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-lg shadow-lg p-3 min-w-[180px]"
+      className="bg-neutral-0 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-md shadow-lg p-3 min-w-[180px]"
       style={{ animationDuration: '150ms' }}
     >
-      <p className="text-sm font-medium text-neutral-900 dark:text-white mb-2">{label}</p>
+      <p className="font-mono text-xs font-semibold text-neutral-900 dark:text-white mb-2">{label}</p>
       {payload.map((entry, index) => (
-        <div key={index} className="flex items-center gap-2 text-sm">
+        <div key={index} className="flex items-center gap-2 text-xs">
           <div
             className="w-2 h-2 rounded-full"
             style={{ backgroundColor: entry.color || color }}
           />
           <span className="text-neutral-600 dark:text-neutral-400">{entry.name}:</span>
-          <span className="font-medium text-neutral-900 dark:text-white">
+          <span className="font-mono font-semibold text-neutral-900 dark:text-white">
             {formatter ? formatter(entry.value, entry.name) : entry.value}
           </span>
-          {entry.payload?.unit && (
-            <span className="text-neutral-500 dark:text-neutral-500">{entry.payload.unit}</span>
-          )}
         </div>
       ))}
     </div>
@@ -56,16 +53,16 @@ export function CustomLegend({ payload }) {
 
 // Chart color palette from design system
 export const CHART_COLORS = {
-  primary: '#0d9488',      // teal-600
-  secondary: '#0891b2',    // cyan-600
-  success: '#16a34a',      // green-600
-  warning: '#ca8a04',      // yellow-600
-  danger: '#dc2626',       // red-600
-  info: '#2563eb',         // blue-600
-  purple: '#9333ea',       // purple-600
-  pink: '#db2777',         // pink-600
-  orange: '#ea580c',       // orange-600
-  neutral: '#64748b',      // slate-500
+  primary: '#0a5c4a',      // Surgical Viridian
+  secondary: '#1d4e89',    // Prussian Blueprint
+  success: '#0f8a66',      // Phosphor Jade
+  warning: '#c97a10',      // Amber Ochre
+  danger: '#d64227',       // Signal Vermilion
+  info: '#1d4e89',
+  purple: '#6b4c9a',
+  pink: '#b83b5e',
+  orange: '#d64227',
+  neutral: '#8c8678',
 }
 
 export const CHART_COLOR_PALETTE = [
@@ -118,14 +115,14 @@ export function ChartContainer({ children, className = '', height = 300, ...prop
 
 // Common axis configurations
 export const axisStyles = {
-  axisLine: { stroke: '#e2e8f0', strokeWidth: 1 },
-  tickLine: { stroke: '#e2e8f0', strokeWidth: 1 },
-  tick: { fill: '#64748b', fontSize: 11, fontFamily: 'Inter' },
-  tickTextFill: '#64748b',
+  axisLine: { stroke: '#d6d0c4', strokeWidth: 1 },
+  tickLine: { stroke: '#d6d0c4', strokeWidth: 1 },
+  tick: { fill: '#8c8678', fontSize: 11, fontFamily: 'JetBrains Mono' },
+  tickTextFill: '#8c8678',
 }
 
 export const gridStyles = {
   strokeDasharray: '4 4',
-  stroke: '#e2e8f0',
+  stroke: '#d6d0c4',
   vertical: false,
 }

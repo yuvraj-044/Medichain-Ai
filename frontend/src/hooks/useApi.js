@@ -1,8 +1,17 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { api } from '../services/api'
 
-// Generic API hook for any endpoint
-export function useApi(endpoint, options = {}) {
+/**
+ * Unwraps either `{ data, meta }` envelopes or raw FastAPI Pydantic responses.
+ */
+function unwrapPayload(payload) {
+  if (payload && typeof payload === 'object' && 'data' in payload && !Array.isArray(payload)) {
+    return payload.data
+  }
+  return payload
+}
+
+export function useApi(endpointOrFn, options = {}) {
   const {
     immediate = true,
     params = {},
@@ -13,13 +22,18 @@ export function useApi(endpoint, options = {}) {
 
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
-  const [loading, setLoading] = useState(immediate)
+  const [loading, setLoading] = useState(Boolean(immediate))
   const [called, setCalled] = useState(false)
 
   const abortControllerRef = useRef(null)
+  const paramsKey = JSON.stringify(params)
 
-  const execute = useCallback(async (overrideParams = {}, overrideOptions = {}) => {
-    // Cancel previous request
+  const execute = useCallback(async (overrideParams = {}) => {
+    if (!endpointOrFn) {
+      setLoading(false)
+      return null
+    }
+
     if (abortControllerRef.current) {
       abortControllerRef.current.abort()
     }
@@ -30,90 +44,71 @@ export function useApi(endpoint, options = {}) {
     setCalled(true)
 
     try {
-      const mergedParams = { ...params, ...overrideParams }
-      const response = await api.get(endpoint, {
-        params: mergedParams,
-        signal: abortControllerRef.current.signal,
-      })
-
-      let result = response.data.data
-      if (transform) {
-        result = transform(result)
+      let raw
+      if (typeof endpointOrFn === 'function') {
+        raw = await endpointOrFn(overrideParams)
+      } else {
+        const mergedParams = { ...params, ...overrideParams }
+        const response = await api.get(endpointOrFn, {
+          params: mergedParams,
+          signal: abortControllerRef.current.signal,
+        })
+        raw = unwrapPayload(response.data)
       }
 
+      const result = transform ? transform(raw) : raw
       setData(result)
       onSuccess?.(result)
       return result
     } catch (err) {
-      if (err.name === 'AbortError') return
+      if (err?.name === 'CanceledError' || err?.name === 'AbortError') return undefined
       setError(err)
       onError?.(err)
-      throw err
+      return undefined
     } finally {
       setLoading(false)
     }
-  }, [endpoint, params, onSuccess, onError, transform])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typeof endpointOrFn === 'string' ? endpointOrFn : 'fn', paramsKey])
+
+  useEffect(() => {
+    if (immediate) {
+      execute()
+    }
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort()
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [immediate, execute])
 
   const mutate = useCallback(async (method, body, mutateOptions = {}) => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort()
-    }
-    abortControllerRef.current = new AbortController()
-
+    if (typeof endpointOrFn !== 'string') return undefined
     setLoading(true)
     setError(null)
-
     try {
-      let response
-      switch (method) {
-        case 'post':
-          response = await api.post(endpoint, body, { signal: abortControllerRef.current.signal })
-          break
-        case 'patch':
-          response = await api.patch(endpoint, body, { signal: abortControllerRef.current.signal })
-          break
-        case 'put':
-          response = await api.put(endpoint, body, { signal: abortControllerRef.current.signal })
-          break
-        case 'delete':
-          response = await api.delete(endpoint, { signal: abortControllerRef.current.signal })
-          break
-        default:
-          throw new Error(`Unsupported method: ${method}`)
-      }
-
-      let result = response.data.data
-      if (transform) {
-        result = transform(result)
-      }
-
+      const targetUrl = mutateOptions.url || endpointOrFn
+      const response = await api[method](targetUrl, body)
+      const raw = unwrapPayload(response.data)
+      const result = transform ? transform(raw) : raw
       setData(result)
       onSuccess?.(result)
       return result
     } catch (err) {
-      if (err.name === 'AbortError') return
       setError(err)
       onError?.(err)
       throw err
     } finally {
       setLoading(false)
     }
-  }, [endpoint, onSuccess, onError, transform])
+  }, [endpointOrFn, onSuccess, onError, transform])
 
   const reset = useCallback(() => {
     setData(null)
     setError(null)
     setLoading(false)
     setCalled(false)
-  }, [])
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort()
-      }
-    }
   }, [])
 
   return {
@@ -124,7 +119,6 @@ export function useApi(endpoint, options = {}) {
     execute,
     mutate,
     reset,
-    // Convenience methods
     get: (p) => execute(p),
     post: (body) => mutate('post', body),
     patch: (body) => mutate('patch', body),
@@ -133,12 +127,12 @@ export function useApi(endpoint, options = {}) {
   }
 }
 
-// Paginated list hook
 export function usePaginatedList(endpoint, options = {}) {
   const {
     initialPage = 1,
-    initialPageSize = 10,
+    initialPageSize = 20,
     initialParams = {},
+    immediate = true,
     onSuccess,
     onError,
   } = options
@@ -150,54 +144,104 @@ export function usePaginatedList(endpoint, options = {}) {
     total: 0,
     totalPages: 0,
   })
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(Boolean(immediate))
   const [error, setError] = useState(null)
+  const [extraParams, setExtraParams] = useState(initialParams)
+
+  const paramsKey = JSON.stringify(extraParams)
 
   const fetchData = useCallback(async (page = pagination.page, pageSize = pagination.pageSize, params = {}) => {
+    if (!endpoint) {
+      setLoading(false)
+      return null
+    }
     setLoading(true)
     setError(null)
 
     try {
-      const response = await api.get(endpoint, {
-        params: {
-          ...initialParams,
-          ...params,
-          page,
-          page_size: pageSize,
-        },
-      })
+      const cleanParams = Object.fromEntries(
+        Object.entries({ ...extraParams, ...params, page, size: pageSize }).filter(
+          ([, v]) => v !== '' && v !== null && v !== undefined
+        )
+      )
+      const response = await api.get(endpoint, { params: cleanParams })
+      const payload = response.data
 
-      const result = response.data.data
-      setData(result.items || result.data || result)
-      setPagination(prev => ({
-        ...prev,
+      let items = []
+      let total = 0
+      let totalPages = 0
+
+      if (Array.isArray(payload)) {
+        items = payload
+        total = payload.length
+        totalPages = 1
+      } else if (Array.isArray(payload?.data)) {
+        items = payload.data
+        total = payload.meta?.total ?? items.length
+        totalPages = payload.meta?.pages ?? Math.max(1, Math.ceil(total / pageSize))
+      } else if (Array.isArray(payload?.items)) {
+        items = payload.items
+        total = payload.total ?? items.length
+        totalPages = payload.pages ?? Math.max(1, Math.ceil(total / pageSize))
+      } else if (Array.isArray(payload?.recommendations)) {
+        items = payload.recommendations
+        total = payload.total ?? payload.total_recommendations ?? items.length
+        totalPages = 1
+      } else if (Array.isArray(payload?.scenarios)) {
+        items = payload.scenarios
+        total = payload.total ?? items.length
+        totalPages = Math.max(1, Math.ceil(total / pageSize))
+      } else if (Array.isArray(payload?.batches)) {
+        items = payload.batches
+        total = payload.total ?? items.length
+        totalPages = Math.max(1, Math.ceil(total / pageSize))
+      } else if (payload?.data && typeof payload.data === 'object') {
+        items = payload.data.items || payload.data.data || []
+        total = payload.meta?.total ?? payload.data.total ?? items.length
+        totalPages = payload.meta?.pages ?? Math.max(1, Math.ceil(total / pageSize))
+      }
+
+      setData(items)
+      setPagination({
         page,
         pageSize,
-        total: result.total || 0,
-        totalPages: result.total_pages || result.pages || 0,
-      }))
-      onSuccess?.(result)
-      return result
+        total,
+        totalPages,
+      })
+      onSuccess?.(payload)
+      return payload
     } catch (err) {
       setError(err)
       onError?.(err)
-      throw err
+      return null
     } finally {
       setLoading(false)
     }
-  }, [endpoint, initialParams, pagination.page, pagination.pageSize, onSuccess, onError])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endpoint, paramsKey])
+
+  useEffect(() => {
+    if (immediate) {
+      fetchData(initialPage, initialPageSize, extraParams)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [immediate, fetchData])
 
   const setPage = useCallback((page) => {
-    fetchData(page, pagination.pageSize)
-  }, [fetchData, pagination.pageSize])
+    fetchData(page, pagination.pageSize, extraParams)
+  }, [fetchData, pagination.pageSize, extraParams])
 
   const setPageSize = useCallback((pageSize) => {
-    fetchData(1, pageSize)
-  }, [fetchData])
+    fetchData(1, pageSize, extraParams)
+  }, [fetchData, extraParams])
 
-  const refresh = useCallback(() => {
-    fetchData(pagination.page, pagination.pageSize)
-  }, [fetchData, pagination.page, pagination.pageSize])
+  const refresh = useCallback((overrideParams = {}) => {
+    if (Object.keys(overrideParams).length > 0) {
+      setExtraParams(prev => ({ ...prev, ...overrideParams }))
+      return fetchData(1, pagination.pageSize, { ...extraParams, ...overrideParams })
+    }
+    return fetchData(pagination.page, pagination.pageSize, extraParams)
+  }, [fetchData, pagination.page, pagination.pageSize, extraParams])
 
   return {
     data,
@@ -209,14 +253,13 @@ export function usePaginatedList(endpoint, options = {}) {
     setPageSize,
     refresh,
     goToPage: setPage,
-    goToNextPage: () => setPage(pagination.page + 1),
-    goToPrevPage: () => setPage(pagination.page - 1),
+    goToNextPage: () => setPage(Math.min(pagination.totalPages || 1, pagination.page + 1)),
+    goToPrevPage: () => setPage(Math.max(1, pagination.page - 1)),
     goToFirstPage: () => setPage(1),
-    goToLastPage: () => setPage(pagination.totalPages),
+    goToLastPage: () => setPage(pagination.totalPages || 1),
   }
 }
 
-// Infinite scroll hook
 export function useInfiniteList(endpoint, options = {}) {
   const {
     initialParams = {},
@@ -242,23 +285,19 @@ export function useInfiniteList(endpoint, options = {}) {
         params: {
           ...initialParams,
           page: pageNum,
-          page_size: pageSize,
+          size: pageSize,
         },
       })
+      const payload = response.data
+      const items = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : []
 
-      const result = response.data.data
-      const items = result.items || result.data || result
-
-      if (append) {
-        setData(prev => [...prev, ...items])
-      } else {
-        setData(items)
-      }
+      if (append) setData(prev => [...prev, ...items])
+      else setData(items)
 
       setHasMore(items.length === pageSize)
       setPage(pageNum)
-      onSuccess?.(result)
-      return result
+      onSuccess?.(payload)
+      return payload
     } catch (err) {
       setError(err)
       onError?.(err)
@@ -267,17 +306,8 @@ export function useInfiniteList(endpoint, options = {}) {
       setLoading(false)
       setLoadingMore(false)
     }
-  }, [endpoint, initialParams, pageSize, onSuccess, onError])
-
-  const loadMore = useCallback(() => {
-    if (!loadingMore && hasMore && !loading) {
-      fetchData(page + 1, true)
-    }
-  }, [fetchData, page, hasMore, loadingMore, loading])
-
-  const refresh = useCallback(() => {
-    fetchData(1, false)
-  }, [fetchData])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endpoint, pageSize])
 
   return {
     data,
@@ -285,20 +315,15 @@ export function useInfiniteList(endpoint, options = {}) {
     loadingMore,
     error,
     hasMore,
-    loadMore,
-    refresh,
+    loadMore: () => {
+      if (!loadingMore && hasMore && !loading) fetchData(page + 1, true)
+    },
+    refresh: () => fetchData(1, false),
   }
 }
 
-// Mutation hook for create/update/delete
 export function useMutation(endpoint, options = {}) {
-  const {
-    onSuccess,
-    onError,
-    onSettled,
-    invalidateKeys = [],
-  } = options
-
+  const { onSuccess, onError, onSettled } = options
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
 
@@ -307,9 +332,8 @@ export function useMutation(endpoint, options = {}) {
     setError(null)
 
     try {
-      let response
       const url = mutateOptions.url || endpoint
-
+      let response
       switch (method) {
         case 'post':
           response = await api.post(url, body)
@@ -327,7 +351,7 @@ export function useMutation(endpoint, options = {}) {
           throw new Error(`Unsupported method: ${method}`)
       }
 
-      const result = response.data.data
+      const result = unwrapPayload(response.data)
       onSuccess?.(result, mutateOptions)
       onSettled?.(result, null, mutateOptions)
       return result
@@ -345,9 +369,11 @@ export function useMutation(endpoint, options = {}) {
     mutate,
     loading,
     error,
-    create: (body) => mutate('post', body),
-    update: (body) => mutate('patch', body),
-    replace: (body) => mutate('put', body),
-    delete: (url) => mutate('delete', null, { url }),
+    create: (body, opts = {}) => mutate('post', body, opts),
+    post: (body, opts = {}) => mutate('post', body, opts),
+    update: (body, opts = {}) => mutate('patch', body, opts),
+    patch: (body, opts = {}) => mutate('patch', body, opts),
+    replace: (body, opts = {}) => mutate('put', body, opts),
+    delete: (url) => mutate('delete', null, typeof url === 'string' ? { url } : url),
   }
 }

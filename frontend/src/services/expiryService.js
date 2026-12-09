@@ -1,47 +1,38 @@
 import { api } from './api'
 
+const unwrap = (res) => res.data?.data ?? res.data
+
 export const expiryService = {
-  // Expiring batches
   async listExpiringBatches(params = {}) {
-    const response = await api.get('/expiry/batches', { params })
-    return response.data.data
+    const response = await api.get('/expiry/batches/expiring', { params })
+    return response.data?.data ?? response.data
   },
-
-  // Hospital analysis
-  async analyzeHospital(hospitalId) {
-    const response = await api.post(`/expiry/hospitals/${hospitalId}/analysis`, {})
-    return response.data.data
+  async listExpiredBatches(params = {}) {
+    const response = await api.get('/expiry/batches/expired', { params })
+    return response.data?.data ?? response.data
   },
-
-  async getHospitalAnalysis(hospitalId) {
-    const response = await api.get(`/expiry/hospitals/${hospitalId}/analysis`)
-    return response.data.data
+  async getHospitalAnalysis(hospitalId, params = {}) {
+    const response = await api.get(`/expiry/analysis/hospital/${hospitalId}`, { params })
+    return unwrap(response)
   },
-
-  async getHospitalExpiryStats(hospitalId) {
-    const response = await api.get(`/expiry/hospitals/${hospitalId}/stats`)
-    return response.data.data
+  async getNetworkAnalysis(params = {}) {
+    const response = await api.get('/expiry/analysis/network', { params })
+    return unwrap(response)
   },
-
-  // Network analysis
-  async getNetworkRisks(params = {}) {
-    const response = await api.get('/expiry/network-risks', { params })
-    return response.data.data
+  async getNetworkStats(params = {}) {
+    const response = await api.get('/expiry/statistics', { params })
+    return unwrap(response)
   },
-
-  async analyzeNetwork() {
-    const response = await api.post('/expiry/network-analysis', {})
-    return response.data.data
+  async getFefoOrder(hospitalId, medicineId) {
+    const response = await api.get(`/expiry/fefo/hospital/${hospitalId}/medicine/${medicineId}`)
+    return unwrap(response)
   },
-
-  async getNetworkStats() {
-    const response = await api.get('/expiry/stats')
-    return response.data.data
+  async getRedistributionCandidates(hospitalId) {
+    const response = await api.get(`/expiry/redistribution/candidates/hospital/${hospitalId}`)
+    return unwrap(response)
   },
-
-  // Waste report
-  async getWasteReport(params = {}) {
-    const response = await api.get('/expiry/waste-report', { params })
-    return response.data.data
+  async generateAlerts(data = {}) {
+    const response = await api.post('/expiry/alerts/generate', data)
+    return unwrap(response)
   },
 }

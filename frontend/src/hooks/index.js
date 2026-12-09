@@ -59,7 +59,6 @@ export {
 export {
   useProcurementRecommendations,
   usePurchaseOrders,
-  usePurchaseOrder,
   useSuppliers,
   useProcurementStats,
   useSupplierPerformance,
@@ -83,7 +82,6 @@ export {
   useConsumptionAnalytics,
   useInventoryAnalytics,
   useFinancialAnalytics,
-  useCustomReport,
   useExportData,
 } from './useAnalytics'
 

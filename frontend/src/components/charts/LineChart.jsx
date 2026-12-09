@@ -67,7 +67,7 @@ export function LineChart({
           stroke={color}
           fill={`url(#gradient-${s.key})`}
           strokeWidth={s.strokeWidth || 2}
-          dot={s.dot !== false ? { r: 3, strokeWidth: 2, stroke: color, fill: '#fff' } : false}
+        dot={s.dot ? { r: 2.5, strokeWidth: 2, stroke: color, fill: '#fff' } : false}
           activeDot={{ r: 5, strokeWidth: 2, stroke: color, fill: '#fff' }}
           connectNulls
           animationDuration={animate ? animationDuration : 0}
@@ -95,21 +95,20 @@ export function LineChart({
   })
 
   return (
-    <div className={clsx('bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-700', className)}>
+    <div className={clsx('w-full', className)}>
       {(title || subtitle) && (
-        <div className="p-5 border-b border-neutral-200 dark:border-neutral-700">
-          {title && <h3 className="text-lg font-semibold text-neutral-900 dark:text-white">{title}</h3>}
-          {subtitle && <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">{subtitle}</p>}
+        <div className="mb-3">
+          {title && <h3 className="text-base font-semibold text-neutral-900 dark:text-white">{title}</h3>}
+          {subtitle && <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">{subtitle}</p>}
         </div>
       )}
-      <div className="p-5">
-        <ChartContainer height={height - (title || subtitle ? 60 : 0)}>
-          <RechartsLineChart
-            data={data}
-            margin={defaultChartProps.margin}
-            defs={gradientDefs.length > 0 ? <defs>{gradientDefs}</defs> : undefined}
-            {...props}
-          >
+      <ChartContainer height={height}>
+        <RechartsLineChart
+          data={data}
+          margin={defaultChartProps.margin}
+          {...props}
+        >
+          {gradientDefs.length > 0 && <defs>{gradientDefs}</defs>}
             {showGrid && <CartesianGrid {...gridStyles} />}
             {referenceAreas.map((area, i) => (
               <ReferenceArea key={i} {...area} />
@@ -151,9 +150,8 @@ export function LineChart({
             {showTooltip && <Tooltip content={defaultChartProps.tooltip.content} formatter={tooltipFormatter} />}
             {showLegend && <Legend wrapper={defaultChartProps.legend.wrapper} />}
             {renderedSeries}
-          </RechartsLineChart>
-        </ChartContainer>
-      </div>
+        </RechartsLineChart>
+      </ChartContainer>
     </div>
   )
 }

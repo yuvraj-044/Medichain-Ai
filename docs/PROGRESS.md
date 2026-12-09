@@ -1008,5 +1008,22 @@ E2E Tests:              0 tests (no playwright config)
 
 ---
 
-*Last updated: 2026-12-08 by Claude Code*
-*Next review: After Phase 6 Backend completion*
+## Audit Fixes (2026-12-09)
+
+### Fixed
+- **Forecasting routes stranded at root** - `endpoints/forecasting.py` router had `prefix="/forecasting"`, but `router.py:13` also includes it without a prefix, and FastAPI concatenates. Every forecasting route was mounted at `/api/v1/forecast`, `/api/v1/risk`, etc. Restored the prefix -> `/api/v1/forecasting/*`.
+- **Duplicate-prefix report was inverted in the previous audit** - it was described as `/forecasting/forecasting`; the actual bug was the missing prefix.
+- **Forecast responses could 500 on optimistic fields** - `ForecastResponse` sent `lower_bound`/`upper_bound` not declared in `ForecastPoint`, and `forecast_date: date` rejected `None`. `ForecastPoint` now accepts them as optional.
+- **Missing routes used by frontend hooks** - added `GET /forecasting/forecasts`, `/forecasts/{hospital_id}:{medicine_id}`, `/stockout-risks`, `/network-summary`, `/critical-shortages` (paginated). All hit backend services, no invented data.
+- **Stale auth session on refresh failure** - `/auth/refresh` reads an httpOnly cookie (supersedes `RefreshRequest`); frontend now calls it with `withCredentials` and no bearer.
+- **Hard-coded absolute API URL bypassed Vite proxy** - `api.js` now falls back to `/api/v1`.
+- **Pagination contract drift** - `useApi` sends `size`/`page` (backend `Query(size=...)`) and reads `data`/`meta` envelope.
+- **SQLite pool args** - `database.py` only passes `pool_size`/`max_overflow`/`pool_pre_ping` for non-SQLite URLs.
+
+### Open (not fixed)
+- `/analytics/*` (7 endpoints), `/ai/assistant/*` (6), `/redistribution/*`, `/procurement/orders|suppliers`, `/inventory/network|summary|consume|transfer`, `/simulator/*` (vs `/simulations`) have no backend implementation - frontend hooks/pages for these return 404.
+- `hooks/useAnalytics.js:8,28,40,52` spreads `date_range`/`granularity` into `useApi` options instead of `params`, so those query params are never sent.
+- `Forecasting.jsx` expects a stored-forecast shape (`forecast_period`, `confidence_level`) that the backend forecast response does not return.
+- ESLint has no config file (`npm run lint` fails). 0 frontend unit/integration tests; no E2E.
+
+*Last updated: 2026-12-09*

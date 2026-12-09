@@ -1,563 +1,363 @@
-import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
 import {
   ShoppingCart,
-  Search,
-  Filter,
   RefreshCw,
-  Plus,
-  Eye,
-  Truck,
-  Clock,
   CheckCircle,
   XCircle,
-  DollarSign,
-  Package,
-  AlertTriangle,
-  Download,
-  FileText,
+  Plus,
+  Building2,
+  Scale,
 } from 'lucide-react'
-import { clsx } from 'clsx'
-import { useProcurementRecommendations, usePurchaseOrders, useSuppliers, useSupplierPerformance } from '../hooks'
-import { hospitalService, medicineService } from '../services'
 import {
-  Card,
-  Button,
-  Input,
-  Select,
-  Badge,
-  DataTable,
-  EmptyState,
-  PageSkeleton,
-  TableSkeleton,
-  StatCard,
-  StatGrid,
-  Modal,
-  ConfirmDialog,
-} from '../components/common'
-import { DateRangePicker } from '../components/forms'
+  useProcurementRecommendations,
+  usePurchaseOrders,
+  useSuppliers,
+} from '../hooks'
+import { procurementService } from '../services'
+import { Button, Badge, EmptyState, PageSkeleton, Modal, Input } from '../components/common'
+import toast from 'react-hot-toast'
 
 export default function Procurement() {
-  const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('recommendations')
-
-  const [filters, setFilters] = useState({
-    hospital_id: '',
-    medicine_id: '',
-    supplier_id: '',
-    status: '',
-    date_range: { start: null, end: null },
-    page: 1,
-    page_size: 20,
-  })
-
-  const [hospitals, setHospitals] = useState([])
-  const [medicines, setMedicines] = useState([])
-  const [suppliers, setSuppliers] = useState([])
-  const [loadingOptions, setLoadingOptions] = useState(true)
-  const [selectedOrder, setSelectedOrder] = useState(null)
-  const [showCreateModal, setShowCreateModal] = useState(false)
-  const [createForm, setCreateForm] = useState({
-    recommendation_id: '',
-    supplier_id: '',
-    quantity: '',
-    notes: '',
-    expected_delivery_date: '',
+  const [comparison, setComparison] = useState(null)
+  const [showSupplierModal, setShowSupplierModal] = useState(false)
+  const [supplierForm, setSupplierForm] = useState({
+    name: '',
+    contact_name: '',
+    contact_email: '',
+    contact_phone: '',
+    lead_time_days: '7',
   })
 
   const {
     recommendations = [],
-    pagination: recPagination,
+    totalEstimatedCost,
     loading: recLoading,
     refresh: refreshRec,
-    setPage: setRecPage,
-    setPageSize: setRecPageSize,
-  } = useProcurementRecommendations(filters)
+  } = useProcurementRecommendations()
 
   const {
     orders = [],
-    pagination: orderPagination,
     loading: orderLoading,
     refresh: refreshOrders,
-    createOrder,
-    approveOrder,
-    receiveOrder,
-    cancelOrder,
-    setPage: setOrderPage,
-    setPageSize: setOrderPageSize,
-  } = usePurchaseOrders(filters)
+    create: createOrder,
+    approve: approveOrder,
+    cancel: cancelOrder,
+  } = usePurchaseOrders({ page_size: 25 })
 
   const {
-    suppliers: supplierList = [],
+    suppliers = [],
     loading: supplierLoading,
     refresh: refreshSuppliers,
-  } = useSuppliers()
+    create: createSupplier,
+  } = useSuppliers({ page_size: 25 })
 
-  useEffect(() => {
-    const fetchOptions = async () => {
-      setLoadingOptions(true)
-      try {
-        const [hospitalsRes, medicinesRes, suppliersRes] = await Promise.all([
-          hospitalService.list({ page_size: 1000 }),
-          medicineService.list({ page_size: 1000 }),
-          supplierList, // Already fetched
-        ])
-        setHospitals(hospitalsRes.data || hospitalsRes)
-        setMedicines(medicinesRes.data || medicinesRes)
-        setSuppliers(suppliersRes.data || suppliersRes)
-      } catch (err) {
-        console.error('Failed to fetch options:', err)
-      } finally {
-        setLoadingOptions(false)
-      }
-    }
-    fetchOptions()
-  }, [supplierList])
-
-  const handleFilterChange = (key, value) => {
-    setFilters(prev => ({ ...prev, [key]: value, page: 1 }))
-  }
-
-  const handleCreateOrder = async () => {
+  const handleCompare = async (rec) => {
     try {
-      await createOrder(createForm)
-      setShowCreateModal(false)
-      setCreateForm({
-        recommendation_id: '',
-        supplier_id: '',
-        quantity: '',
-        notes: '',
-        expected_delivery_date: '',
-      })
+      const cmp = await procurementService.getComparison(rec.hospital_id, rec.medicine_id)
+      setComparison(cmp)
     } catch (err) {
-      console.error('Failed to create order:', err)
+      toast.error(err.response?.data?.detail || 'No Scenario A vs B comparison available for this item')
     }
   }
 
-  const recColumns = [
-    { key: 'medicine_name', header: 'Medicine', sortable: true },
-    { key: 'hospital_name', header: 'Hospital', sortable: true },
-    { key: 'current_stock', header: 'Current Stock', sortable: true, align: 'right', render: (v) => v.toLocaleString() },
-    { key: 'safety_stock', header: 'Safety Stock', sortable: true, align: 'right', render: (v) => v.toLocaleString() },
-    { key: 'recommended_qty', header: 'Recommended Qty', sortable: true, align: 'right', render: (v) => v.toLocaleString() },
-    { key: 'estimated_cost', header: 'Est. Cost', sortable: true, align: 'right', render: (v) => `$${v.toFixed(2)}` },
-    { key: 'urgency', header: 'Urgency', sortable: true, render: (v) => (
-      <Badge variant={v === 'URGENT' ? 'critical' : v === 'HIGH' ? 'high' : v === 'MEDIUM' ? 'medium' : 'low'} dot>{v}</Badge>
-    )},
-    { key: 'status', header: 'Status', sortable: true, render: (v) => (
-      <Badge variant={v === 'PENDING' ? 'warning' : v === 'ORDERED' ? 'info' : v === 'COMPLETED' ? 'success' : 'neutral'}>{v}</Badge>
-    )},
-  ]
-
-  const orderColumns = [
-    { key: 'id', header: 'Order ID', sortable: true, render: (v) => `#${v.toString().slice(-6)}` },
-    { key: 'medicine_name', header: 'Medicine', sortable: true },
-    { key: 'hospital_name', header: 'Hospital', sortable: true },
-    { key: 'supplier_name', header: 'Supplier', sortable: true },
-    { key: 'quantity', header: 'Qty', sortable: true, align: 'right', render: (v) => v.toLocaleString() },
-    { key: 'total_cost', header: 'Total Cost', sortable: true, align: 'right', render: (v) => `$${v.toFixed(2)}` },
-    { key: 'status', header: 'Status', sortable: true, render: (v) => {
-      const variants = {
-        'DRAFT': 'neutral',
-        'PENDING_APPROVAL': 'warning',
-        'APPROVED': 'info',
-        'ORDERED': 'primary',
-        'SHIPPED': 'info',
-        'RECEIVED': 'success',
-        'COMPLETED': 'low',
-        'CANCELLED': 'danger',
-      }
-      return <Badge variant={variants[v] || 'neutral'} dot>{v}</Badge>
-    }},
-    { key: 'expected_delivery_date', header: 'Expected Delivery', sortable: true, render: (v) => v ? new Date(v).toLocaleDateString() : '—' },
-  ]
-
-  const supplierColumns = [
-    { key: 'name', header: 'Supplier', sortable: true },
-    { key: 'contact_person', header: 'Contact', sortable: true },
-    { key: 'email', header: 'Email', sortable: true },
-    { key: 'phone', header: 'Phone', sortable: true },
-    { key: 'rating', header: 'Rating', sortable: true, align: 'center', render: (v) => (
-      <span className="flex items-center gap-1">
-        <span className="text-warning-500">★</span>
-        <span className="font-medium">{v?.toFixed(1) || '—'}</span>
-      </span>
-    )},
-    { key: 'on_time_delivery_rate', header: 'On-Time %', sortable: true, align: 'center', render: (v) => `${(v * 100).toFixed(1)}%` },
-    { key: 'total_orders', header: 'Total Orders', sortable: true, align: 'right', render: (v) => v.toLocaleString() },
-  ]
-
-  const getTabData = () => {
-    switch (activeTab) {
-      case 'recommendations':
-        return { data: recommendations, loading: recLoading, pagination: recPagination, columns: recColumns, setPage: setRecPage, setPageSize: setRecPageSize, refresh: refreshRec }
-      case 'orders':
-        return { data: orders, loading: orderLoading, pagination: orderPagination, columns: orderColumns, setPage: setOrderPage, setPageSize: setOrderPageSize, refresh: refreshOrders }
-      case 'suppliers':
-        return { data: supplierList, loading: supplierLoading, pagination: { total: supplierList.length }, columns: supplierColumns, setPage: () => {}, setPageSize: () => {}, refresh: refreshSuppliers }
-      default:
-        return { data: [], loading: false, pagination: { total: 0 }, columns: [], setPage: () => {}, setPageSize: () => {}, refresh: () => {} }
+  const handleCreatePOFromRec = async (rec) => {
+    try {
+      await createOrder({
+        hospital_id: rec.hospital_id,
+        medicine_id: rec.medicine_id,
+        supplier_id: rec.supplier_id || undefined,
+        suggested_quantity: rec.suggested_quantity,
+        unit_cost: rec.unit_cost || 10,
+        priority: rec.urgency === 'EMERGENCY' || rec.urgency === 'URGENT' ? 'CRITICAL' : 'HIGH',
+        expected_delivery_date: rec.expected_delivery_date,
+        notes: rec.rationale,
+      })
+      toast.success(`Purchase order drafted for ${rec.medicine_name}`)
+      setActiveTab('orders')
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to draft purchase order')
     }
   }
 
-  const { data, loading, pagination, columns, setPage, setPageSize, refresh } = getTabData()
-
-  if (loadingOptions) {
-    return <PageSkeleton />
+  const handleCreateSupplier = async (e) => {
+    e.preventDefault()
+    try {
+      await createSupplier({
+        ...supplierForm,
+        lead_time_days: parseInt(supplierForm.lead_time_days, 10) || 7,
+      })
+      toast.success('Supplier registered')
+      setShowSupplierModal(false)
+      setSupplierForm({ name: '', contact_name: '', contact_email: '', contact_phone: '', lead_time_days: '7' })
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to create supplier')
+    }
   }
 
-  const tabs = [
-    { id: 'recommendations', label: 'Recommendations', icon: AlertTriangle, count: recPagination?.total },
-    { id: 'orders', label: 'Purchase Orders', icon: FileText, count: orderPagination?.total },
-    { id: 'suppliers', label: 'Suppliers', icon: Truck, count: supplierList?.length },
-  ]
+  if (recLoading && recommendations.length === 0) return <PageSkeleton />
 
   return (
     <div className="space-y-6">
-      {/* Page header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="card p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-neutral-900 dark:text-white">Intelligent Procurement Planning</h1>
-          <p className="text-neutral-500 dark:text-neutral-400 mt-1">
-            AI-powered purchase recommendations and order management
+          <div className="font-mono text-[11px] uppercase tracking-widest text-primary-500 dark:text-success-400">
+            EOQ & Reorder Point Intelligence
+          </div>
+          <h1 className="font-display text-2xl font-bold mt-1">Intelligent Procurement Planning</h1>
+          <p className="text-sm text-neutral-500 mt-0.5">
+            {recommendations.length} AI recommendations · Est. total ${Math.round(totalEstimatedCost || 0).toLocaleString()}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={refresh} leftIcon={<RefreshCw className="w-4 h-4" />} disabled={loading}>
-            Refresh
+          <Button variant="outline" size="sm" onClick={() => { refreshRec(); refreshOrders(); refreshSuppliers() }} leftIcon={<RefreshCw className="w-3.5 h-3.5" />}>
+            Sync
           </Button>
-          {(activeTab === 'recommendations' || activeTab === 'orders') && (
-            <Button onClick={() => setShowCreateModal(true)} leftIcon={<Plus className="w-4 h-4" />}>
-              Create Order
+          {activeTab === 'suppliers' && (
+            <Button size="sm" onClick={() => setShowSupplierModal(true)} leftIcon={<Plus className="w-3.5 h-3.5" />}>
+              Add Supplier
             </Button>
           )}
         </div>
       </div>
 
-      {/* Summary stats */}
-      <StatGrid columns={4}>
-        <StatCard
-          title="Pending Recommendations"
-          value={recommendations.filter(r => r.status === 'PENDING').length}
-          icon={AlertTriangle}
-          iconColor="warning"
-        />
-        <StatCard
-          title="Active Orders"
-          value={orders.filter(o => ['PENDING_APPROVAL', 'APPROVED', 'ORDERED', 'SHIPPED'].includes(o.status)).length}
-          icon={FileText}
-          iconColor="info"
-        />
-        <StatCard
-          title="Orders This Month"
-          value={orders.filter(o => {
-            const date = new Date(o.created_at)
-            const now = new Date()
-            return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear()
-          }).length}
-          icon={ShoppingCart}
-          iconColor="primary"
-        />
-        <StatCard
-          title="Total Procurement Value"
-          value={`$${orders.reduce((sum, o) => sum + (o.total_cost || 0), 0).toLocaleString()}`}
-          icon={DollarSign}
-          iconColor="success"
-        />
-      </StatGrid>
+      {/* Tabs */}
+      <div className="flex items-center gap-2 border-b border-neutral-200 dark:border-neutral-800">
+        {[
+          { id: 'recommendations', label: `AI Recommendations (${recommendations.length})` },
+          { id: 'orders', label: `Purchase Orders (${orders.length})` },
+          { id: 'suppliers', label: `Suppliers (${suppliers.length})` },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setActiveTab(t.id)}
+            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              activeTab === t.id
+                ? 'border-primary-500 text-primary-600 dark:border-success-400 dark:text-success-400'
+                : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
 
-      {/* Tab navigation */}
-      <Card>
-        <div className="border-b border-neutral-200 dark:border-neutral-700">
-          <nav className="flex gap-1 p-1" aria-label="Procurement tabs">
-            {tabs.map(tab => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={clsx(
-                  'flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors',
-                  activeTab === tab.id
-                    ? 'bg-primary-500 text-white'
-                    : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800'
-                )}
-              >
-                <tab.icon className="w-4 h-4" />
-                {tab.label}
-                {tab.count !== undefined && (
-                  <span className={clsx(
-                    'px-2 py-0.5 text-xs font-medium rounded-full',
-                    activeTab === tab.id ? 'bg-white/20 text-white' : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400'
-                  )}>
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            ))}
-          </nav>
-        </div>
-
-        <Card.Content className="pt-0">
-          {activeTab === 'recommendations' && (
-            <div className="mb-4">
-              <Card className="p-4 bg-info-50 dark:bg-info-900/20 border-info-200 dark:border-info-800">
-                <div className="flex items-center gap-3">
-                  <AlertTriangle className="w-5 h-5 text-info-500" />
-                  <div>
-                    <p className="font-medium text-info-900 dark:text-info-100">Procurement Recommendations</p>
-                    <p className="text-sm text-info-700 dark:text-info-300">
-                      AI-generated purchase recommendations based on stockout predictions and safety stock levels.
-                      Convert to purchase orders when ready.
-                    </p>
-                  </div>
-                </div>
-              </Card>
+      {activeTab === 'recommendations' && (
+        <div className="card overflow-hidden">
+          {recommendations.length > 0 ? (
+            <div className="table-container">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Hospital & Medicine</th>
+                    <th className="text-right">Stock / ROP</th>
+                    <th className="text-right">EOQ / Suggested</th>
+                    <th className="text-right">Est. Cost</th>
+                    <th>Urgency</th>
+                    <th className="text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recommendations.map((rec, i) => (
+                    <tr key={`${rec.hospital_id}-${rec.medicine_id}-${i}`}>
+                      <td>
+                        <div className="font-semibold">{rec.medicine_name}</div>
+                        <div className="text-xs text-neutral-500">{rec.hospital_name} · {rec.supplier_name || 'Preferred Supplier'}</div>
+                      </td>
+                      <td className="text-right font-mono tabular-nums text-xs">
+                        {rec.available_stock} / <span className="text-neutral-500">{rec.reorder_point}</span>
+                      </td>
+                      <td className="text-right font-mono tabular-nums font-semibold">
+                        {rec.suggested_quantity?.toLocaleString()} <span className="text-xs font-normal text-neutral-500">(EOQ {rec.eoq})</span>
+                      </td>
+                      <td className="text-right font-mono tabular-nums">${Number(rec.total_estimated_cost || 0).toFixed(2)}</td>
+                      <td>
+                        <Badge variant={
+                          rec.urgency === 'EMERGENCY' || rec.urgency === 'URGENT' ? 'critical' :
+                          rec.urgency === 'EXPEDITED' ? 'high' : 'medium'
+                        }>
+                          {rec.urgency}
+                        </Badge>
+                      </td>
+                      <td className="text-right">
+                        <div className="inline-flex gap-1.5">
+                          <Button size="sm" variant="outline" onClick={() => handleCompare(rec)} leftIcon={<Scale className="w-3 h-3" />}>
+                            A vs B
+                          </Button>
+                          <Button size="sm" onClick={() => handleCreatePOFromRec(rec)} leftIcon={<ShoppingCart className="w-3 h-3" />}>
+                            Draft PO
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          )}
-
-          {loading ? (
-            <TableSkeleton columns={columns.length} rows={5} />
-          ) : data.length === 0 ? (
-            <EmptyState
-              iconType={activeTab === 'recommendations' ? 'forecast' : activeTab === 'orders' ? 'data' : 'network'}
-              title={
-                activeTab === 'recommendations' ? 'No procurement recommendations' :
-                activeTab === 'orders' ? 'No purchase orders' : 'No suppliers'
-              }
-              description={
-                activeTab === 'recommendations' ? 'Run procurement analysis to generate recommendations.' :
-                activeTab === 'orders' ? 'Create orders from recommendations or manually.' : 'Add suppliers to manage procurement relationships.'
-              }
-              size="lg"
-            />
           ) : (
-            <DataTable
-              columns={columns}
-              data={data}
-              keyField="id"
-              pagination={activeTab !== 'suppliers'}
-              pageSize={filters.page_size}
-              onPageChange={setPage}
-              onPageSizeChange={setPageSize}
-              sortable={true}
-              searchable={false}
-              striped={true}
-              hoverable={true}
-              emptyMessage="No items match your criteria"
-              rowActions={activeTab === 'recommendations' ? data.map(row => row.status === 'PENDING' ? [
-                { label: 'Create Order', icon: Plus, onClick: (row) => { setCreateForm(prev => ({ ...prev, recommendation_id: row.id, quantity: row.recommended_qty })); setShowCreateModal(true); }, variant: 'primary' },
-                { label: 'View', icon: Eye, onClick: (row) => setSelectedOrder(row), variant: 'outline' },
-              ] : [
-                { label: 'View', icon: Eye, onClick: (row) => setSelectedOrder(row), variant: 'outline' },
-              ]) : activeTab === 'orders' ? data.map(row => {
-                const actions = []
-                if (row.status === 'PENDING_APPROVAL') {
-                  actions.push({ label: 'Approve', icon: CheckCircle, onClick: (row) => approveOrder(row.id), variant: 'success' })
-                  actions.push({ label: 'Cancel', icon: XCircle, onClick: (row) => cancelOrder(row.id), variant: 'danger' })
-                }
-                if (row.status === 'APPROVED' || row.status === 'ORDERED') {
-                  actions.push({ label: 'Mark Received', icon: CheckCircle, onClick: (row) => receiveOrder(row.id), variant: 'primary' })
-                }
-                if (['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'ORDERED', 'SHIPPED'].includes(row.status)) {
-                  actions.push({ label: 'Cancel', icon: XCircle, onClick: (row) => cancelOrder(row.id), variant: 'danger' })
-                }
-                actions.push({ label: 'View', icon: Eye, onClick: (row) => setSelectedOrder(row), variant: 'outline' })
-                return actions
-              }) : [
-                { label: 'View', icon: Eye, onClick: (row) => setSelectedOrder(row), variant: 'outline' },
-              ]}
-            />
-          )}
-        </Card.Content>
-      </Card>
-
-      {/* Create Order Modal */}
-      <Modal
-        isOpen={showCreateModal}
-        onClose={() => { setShowCreateModal(false); setCreateForm({ recommendation_id: '', supplier_id: '', quantity: '', notes: '', expected_delivery_date: '' }); }}
-        title="Create Purchase Order"
-        subtitle="Configure order details and select supplier"
-        size="lg"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => { setShowCreateModal(false); setCreateForm({ recommendation_id: '', supplier_id: '', quantity: '', notes: '', expected_delivery_date: '' }); }}>Cancel</Button>
-            <Button variant="primary" onClick={handleCreateOrder} disabled={!createForm.supplier_id || !createForm.quantity}>Create Order</Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          {createForm.recommendation_id && (
-            <div className="p-4 bg-info-50 dark:bg-info-900/20 border border-info-200 dark:border-info-800 rounded-lg">
-              <p className="text-sm font-medium text-info-900 dark:text-info-100">Based on Recommendation</p>
-              <p className="text-sm text-info-700 dark:text-info-300">
-                {recommendations.find(r => r.id === createForm.recommendation_id)?.medicine_name} for {recommendations.find(r => r.id === createForm.recommendation_id)?.hospital_name}
-              </p>
+            <div className="p-8">
+              <EmptyState iconType="procurement" title="No procurement needed" description="All inventory positions exceed reorder points." />
             </div>
           )}
-          <Select
-            label="Supplier"
-            name="supplier_id"
-            value={createForm.supplier_id}
-            onChange={(e) => setCreateForm(prev => ({ ...prev, supplier_id: e.target.value }))}
-            options={suppliers.map(s => ({ value: s.id, label: `${s.name} (${(s.rating || 0).toFixed(1)}★, ${((s.on_time_delivery_rate || 0) * 100).toFixed(0)}% on-time)` }))}
-            placeholder="Select supplier"
-          />
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Input
-              label="Quantity"
-              type="number"
-              name="quantity"
-              value={createForm.quantity}
-              onChange={(e) => setCreateForm(prev => ({ ...prev, quantity: e.target.value }))}
-              min={1}
-              placeholder="Enter quantity"
-            />
-            <Input
-              label="Expected Delivery Date"
-              type="date"
-              name="expected_delivery_date"
-              value={createForm.expected_delivery_date}
-              onChange={(e) => setCreateForm(prev => ({ ...prev, expected_delivery_date: e.target.value }))}
-            />
-          </div>
-          <Input
-            label="Notes (Optional)"
-            name="notes"
-            value={createForm.notes}
-            onChange={(e) => setCreateForm(prev => ({ ...prev, notes: e.target.value }))}
-            placeholder="Additional notes"
-            multiline
-            rows={3}
-          />
         </div>
+      )}
+
+      {activeTab === 'orders' && (
+        <div className="card overflow-hidden">
+          {orderLoading ? (
+            <div className="p-6 text-sm text-neutral-500">Loading purchase orders...</div>
+          ) : orders.length > 0 ? (
+            <div className="table-container">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Hospital & Medicine</th>
+                    <th>Supplier</th>
+                    <th className="text-right">Qty</th>
+                    <th className="text-right">Total Cost</th>
+                    <th>Status</th>
+                    <th className="text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.map((o) => (
+                    <tr key={o.id}>
+                      <td>
+                        <div className="font-semibold">{o.medicine_name}</div>
+                        <div className="text-xs text-neutral-500">{o.hospital_name}</div>
+                      </td>
+                      <td className="text-xs">{o.supplier_name}</td>
+                      <td className="text-right font-mono tabular-nums">{o.quantity}</td>
+                      <td className="text-right font-mono tabular-nums">${Number(o.total_cost || 0).toFixed(2)}</td>
+                      <td>
+                        <Badge variant={o.status === 'APPROVED' || o.status === 'RECEIVED' ? 'low' : o.status === 'CANCELLED' ? 'critical' : 'high'}>
+                          {o.status}
+                        </Badge>
+                      </td>
+                      <td className="text-right">
+                        {o.status === 'PLANNED' && (
+                          <div className="inline-flex gap-1.5">
+                            <Button
+                              size="sm"
+                              onClick={() => approveOrder(o.id).then(() => toast.success('PO Approved')).catch((e) => toast.error(e.response?.data?.detail || 'Failed'))}
+                              leftIcon={<CheckCircle className="w-3 h-3" />}
+                            >
+                              Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline-danger"
+                              onClick={() => cancelOrder(o.id).then(() => toast.success('PO Cancelled')).catch((e) => toast.error(e.response?.data?.detail || 'Failed'))}
+                              leftIcon={<XCircle className="w-3 h-3" />}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="p-8">
+              <EmptyState iconType="procurement" title="No purchase orders" description="Draft a PO from the AI Recommendations tab." />
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'suppliers' && (
+        <div className="card overflow-hidden">
+          {supplierLoading ? (
+            <div className="p-6 text-sm text-neutral-500">Loading suppliers...</div>
+          ) : suppliers.length > 0 ? (
+            <div className="table-container">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Supplier</th>
+                    <th>Contact</th>
+                    <th className="text-right">Lead Time</th>
+                    <th>Payment Terms</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {suppliers.map((s) => (
+                    <tr key={s.id}>
+                      <td>
+                        <div className="font-semibold flex items-center gap-2">
+                          <Building2 className="w-4 h-4 text-primary-500" />
+                          {s.name}
+                          {s.is_preferred && <Badge variant="low">PREFERRED</Badge>}
+                        </div>
+                      </td>
+                      <td className="text-xs">
+                        <div>{s.contact_name || '—'}</div>
+                        <div className="text-neutral-500">{s.contact_email || s.contact_phone || ''}</div>
+                      </td>
+                      <td className="text-right font-mono">{s.lead_time_days} days</td>
+                      <td className="text-xs">{s.payment_terms || 'Net 30'}</td>
+                      <td><Badge variant={s.is_active ? 'low' : 'neutral'}>{s.is_active ? 'ACTIVE' : 'INACTIVE'}</Badge></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="p-8">
+              <EmptyState iconType="data" title="No suppliers found" description="Add a verified pharmaceutical supplier." />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Scenario A vs B Modal */}
+      <Modal isOpen={!!comparison} onClose={() => setComparison(null)} title="Scenario A (Full Purchase) vs Scenario B (Redistribute + Purchase)" size="lg">
+        {comparison && (
+          <div className="space-y-4">
+            <div className="font-semibold text-base">{comparison.medicine_name} · Shortage: {comparison.original_shortage} units</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="p-4 rounded border border-neutral-200 dark:border-neutral-800">
+                <div className="font-mono text-xs uppercase text-neutral-500">Scenario A: Full Purchase</div>
+                <div className="font-display text-2xl font-bold mt-1">${Number(comparison.scenario_a_cost).toFixed(2)}</div>
+                <div className="text-xs text-neutral-500 mt-1">Buy {comparison.scenario_a_purchase_qty} units from {comparison.scenario_a_supplier || 'Supplier'}</div>
+              </div>
+              <div className="p-4 rounded border border-primary-500/50 bg-primary-50/40 dark:bg-primary-900/20">
+                <div className="font-mono text-xs uppercase text-primary-600 dark:text-success-400">Scenario B: Redistribute First</div>
+                <div className="font-display text-2xl font-bold mt-1">${Number(comparison.total_scenario_b_cost).toFixed(2)}</div>
+                <div className="text-xs text-neutral-500 mt-1">
+                  Transfer {comparison.transferable_stock} units + Buy {comparison.scenario_b_purchase_qty} units
+                </div>
+              </div>
+            </div>
+            <div className="p-3 rounded bg-neutral-100 dark:bg-neutral-800 text-xs leading-relaxed">
+              <strong>Recommended Strategy: {comparison.recommended_strategy}</strong> — {comparison.reason}
+            </div>
+          </div>
+        )}
       </Modal>
 
-      {/* Order Detail Modal */}
-      {selectedOrder && (
-        <Modal
-          isOpen={true}
-          onClose={() => setSelectedOrder(null)}
-          title={activeTab === 'recommendations' ? 'Recommendation Details' : 'Order Details'}
-          subtitle={`${selectedOrder.medicine_name} - ${selectedOrder.hospital_name}`}
-          size="lg"
-          footer={
-            <>
-              <Button variant="secondary" onClick={() => setSelectedOrder(null)}>Close</Button>
-              {activeTab === 'recommendations' && selectedOrder.status === 'PENDING' && (
-                <Button variant="primary" onClick={() => { setCreateForm(prev => ({ ...prev, recommendation_id: selectedOrder.id, quantity: selectedOrder.recommended_qty })); setShowCreateModal(true); setSelectedOrder(null); }}>Create Order</Button>
-              )}
-              {activeTab === 'orders' && selectedOrder.status === 'PENDING_APPROVAL' && (
-                <>
-                  <Button variant="danger" onClick={() => cancelOrder(selectedOrder.id)}>Cancel</Button>
-                  <Button variant="success" onClick={() => approveOrder(selectedOrder.id)}>Approve</Button>
-                </>
-              )}
-              {activeTab === 'orders' && (selectedOrder.status === 'APPROVED' || selectedOrder.status === 'ORDERED') && (
-                <>
-                  <Button variant="danger" onClick={() => cancelOrder(selectedOrder.id)}>Cancel</Button>
-                  <Button variant="primary" onClick={() => receiveOrder(selectedOrder.id)}>Mark Received</Button>
-                </>
-              )}
-              {activeTab === 'orders' && selectedOrder.status === 'SHIPPED' && (
-                <>
-                  <Button variant="danger" onClick={() => cancelOrder(selectedOrder.id)}>Cancel</Button>
-                  <Button variant="primary" onClick={() => receiveOrder(selectedOrder.id)}>Mark Received</Button>
-                </>
-              )}
-            </>
-          }
-        >
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <Card className="p-4">
-                <p className="text-sm text-neutral-500 dark:text-neutral-400">Medicine</p>
-                <p className="font-semibold text-neutral-900 dark:text-white">{selectedOrder.medicine_name}</p>
-              </Card>
-              <Card className="p-4">
-                <p className="text-sm text-neutral-500 dark:text-neutral-400">Quantity</p>
-                <p className="font-semibold text-neutral-900 dark:text-white">{selectedOrder.quantity?.toLocaleString() || selectedOrder.recommended_qty?.toLocaleString()} units</p>
-              </Card>
-              <Card className="p-4">
-                <p className="text-sm text-neutral-500 dark:text-neutral-400">Status</p>
-                <p className="font-semibold text-neutral-900 dark:text-white">
-                  <Badge variant={
-                    activeTab === 'recommendations' ? (
-                      selectedOrder.status === 'PENDING' ? 'warning' :
-                      selectedOrder.status === 'ORDERED' ? 'info' : 'success'
-                    ) : (
-                      selectedOrder.status === 'DRAFT' ? 'neutral' :
-                      selectedOrder.status === 'PENDING_APPROVAL' ? 'warning' :
-                      selectedOrder.status === 'APPROVED' ? 'info' :
-                      selectedOrder.status === 'ORDERED' ? 'primary' :
-                      selectedOrder.status === 'SHIPPED' ? 'info' :
-                      selectedOrder.status === 'RECEIVED' ? 'success' :
-                      selectedOrder.status === 'COMPLETED' ? 'low' : 'danger'
-                    )
-                  } size="sm">
-                    {selectedOrder.status}
-                  </Badge>
-                </p>
-              </Card>
-              <Card className="p-4">
-                <p className="text-sm text-neutral-500 dark:text-neutral-400">Est. Cost</p>
-                <p className="font-semibold text-neutral-900 dark:text-white">${(selectedOrder.estimated_cost || selectedOrder.total_cost || 0).toFixed(2)}</p>
-              </Card>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Card className="p-4">
-                <h4 className="font-medium text-neutral-900 dark:text-white mb-3">Hospital</h4>
-                <p className="text-neutral-700 dark:text-neutral-300">{selectedOrder.hospital_name}</p>
-                {selectedOrder.current_stock !== undefined && (
-                  <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-                    Current Stock: {selectedOrder.current_stock?.toLocaleString()}
-                  </p>
-                )}
-                {selectedOrder.safety_stock !== undefined && (
-                  <p className="text-sm text-neutral-500 dark:text-neutral-400">
-                    Safety Stock: {selectedOrder.safety_stock?.toLocaleString()}
-                  </p>
-                )}
-              </Card>
-              <Card className="p-4">
-                <h4 className="font-medium text-neutral-900 dark:text-white mb-3">Supplier</h4>
-                <p className="text-neutral-700 dark:text-neutral-300">{selectedOrder.supplier_name || 'Not assigned'}</p>
-                {selectedOrder.expected_delivery_date && (
-                  <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-                    Expected Delivery: {new Date(selectedOrder.expected_delivery_date).toLocaleDateString()}
-                  </p>
-                )}
-              </Card>
-            </div>
-
-            {selectedOrder.notes && (
-              <Card className="p-4">
-                <h4 className="font-medium text-neutral-900 dark:text-white mb-2">Notes</h4>
-                <p className="text-sm text-neutral-700 dark:text-neutral-300">{selectedOrder.notes}</p>
-              </Card>
-            )}
-
-            {selectedOrder.timeline && selectedOrder.timeline.length > 0 && (
-              <Card className="p-4">
-                <h4 className="font-medium text-neutral-900 dark:text-white mb-3">Timeline</h4>
-                <div className="space-y-3">
-                  {selectedOrder.timeline.map((event, i) => (
-                    <div key={i} className="flex items-start gap-3">
-                      <div className="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400 flex items-center justify-center flex-shrink-0 text-xs font-medium">
-                        {i + 1}
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-neutral-900 dark:text-white">{event.action}</p>
-                        <p className="text-xs text-neutral-500 dark:text-neutral-400">{new Date(event.timestamp).toLocaleString()}</p>
-                        {event.user && <p className="text-xs text-neutral-500 dark:text-neutral-400">By: {event.user}</p>}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-            )}
+      {/* Add Supplier Modal */}
+      <Modal isOpen={showSupplierModal} onClose={() => setShowSupplierModal(false)} title="Register Pharmaceutical Supplier">
+        <form onSubmit={handleCreateSupplier} className="space-y-4">
+          <Input label="Supplier Name" required value={supplierForm.name} onChange={(e) => setSupplierForm({ ...supplierForm, name: e.target.value })} />
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Contact Person" value={supplierForm.contact_name} onChange={(e) => setSupplierForm({ ...supplierForm, contact_name: e.target.value })} />
+            <Input label="Lead Time (Days)" type="number" min="1" required value={supplierForm.lead_time_days} onChange={(e) => setSupplierForm({ ...supplierForm, lead_time_days: e.target.value })} />
           </div>
-        </Modal>
-      )}
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Email" type="email" value={supplierForm.contact_email} onChange={(e) => setSupplierForm({ ...supplierForm, contact_email: e.target.value })} />
+            <Input label="Phone" value={supplierForm.contact_phone} onChange={(e) => setSupplierForm({ ...supplierForm, contact_phone: e.target.value })} />
+          </div>
+          <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-neutral-800">
+            <Button type="button" variant="outline" onClick={() => setShowSupplierModal(false)}>Cancel</Button>
+            <Button type="submit">Register Supplier</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

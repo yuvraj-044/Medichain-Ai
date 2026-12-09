@@ -1,524 +1,209 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { Download, RefreshCw } from 'lucide-react'
 import {
-  BarChart2,
-  TrendingUp,
-  TrendingDown,
-  Download,
-  RefreshCw,
-  Calendar,
-  Filter,
-  Package,
-  Building2,
-  Pill,
-  DollarSign,
-  Users,
-  Clock,
-  AlertTriangle,
-} from 'lucide-react'
-import { clsx } from 'clsx'
-import { useDashboardAnalytics, useNetworkOverview, useConsumptionAnalytics, useInventoryAnalytics, useFinancialAnalytics } from '../hooks'
-import {
-  Card,
-  Button,
-  Select,
-  Badge,
-  DataTable,
-  EmptyState,
-  PageSkeleton,
-  StatCard,
-  StatGrid,
-  Modal,
-  Tabs,
-  TabList,
-  Tab,
-  TabPanel,
-} from '../components/common'
-import { DateRangePicker } from '../components/forms'
-import { LineChart, BarChart, PieChart, AreaChart } from '../components/charts'
+  useDashboardAnalytics,
+  useNetworkOverview,
+  useConsumptionAnalytics,
+  useInventoryAnalytics,
+  useFinancialAnalytics,
+  useExportData,
+} from '../hooks'
+import { Button, PageSkeleton } from '../components/common'
+import { AreaChart, BarChart } from '../components/charts'
+import toast from 'react-hot-toast'
 
 export default function Analytics() {
-  const [dateRange, setDateRange] = useState({ start: null, end: null })
-  const [granularity, setGranularity] = useState('daily')
-  const [activeReport, setActiveReport] = useState('overview')
+  const [activeTab, setActiveTab] = useState('consumption')
+  const [days, setDays] = useState(30)
 
-  const { analytics: overview, loading: overviewLoading, refresh: refreshOverview } = useDashboardAnalytics({ date_range: dateRange, granularity })
-  const { overview: network, loading: networkLoading } = useNetworkOverview({ date_range: dateRange })
-  const { data: consumption, loading: consumptionLoading } = useConsumptionAnalytics({ date_range: dateRange, granularity })
-  const { data: inventory, loading: inventoryLoading } = useInventoryAnalytics({ date_range: dateRange })
-  const { data: financial, loading: financialLoading } = useFinancialAnalytics({ date_range: dateRange })
+  const { analytics: dashboard, loading: dashLoading, refresh: refreshDash } = useDashboardAnalytics({ days })
+  const { overview, loading: netLoading } = useNetworkOverview()
+  const { analytics: consumption, loading: consLoading, refresh: refreshCons } = useConsumptionAnalytics({ days })
+  const { analytics: inventory, loading: invLoading } = useInventoryAnalytics()
+  const { analytics: financial, loading: finLoading } = useFinancialAnalytics()
+  const { exportData } = useExportData()
 
-  const loading = overviewLoading || networkLoading || consumptionLoading || inventoryLoading || financialLoading
-
-  const handleDateRangeChange = (range) => {
-    setDateRange(range)
-  }
+  const loading = dashLoading || netLoading || consLoading || invLoading || finLoading
 
   const handleExport = async (type) => {
     try {
-      // This would call the export API
-      console.log('Exporting', type)
-    } catch (err) {
-      console.error('Export failed:', err)
+      await exportData({ report_type: type, days })
+      toast.success(`Exported ${type} CSV`)
+    } catch {
+      toast.error('CSV export failed')
     }
   }
 
-  const reports = [
-    { id: 'overview', label: 'Overview', icon: BarChart2 },
-    { id: 'network', label: 'Network', icon: Building2 },
-    { id: 'consumption', label: 'Consumption', icon: Pill },
-    { id: 'inventory', label: 'Inventory', icon: Package },
-    { id: 'financial', label: 'Financial', icon: DollarSign },
-  ]
-
-  if (loading) {
-    return <PageSkeleton />
-  }
+  if (loading && !dashboard) return <PageSkeleton />
 
   return (
     <div className="space-y-6">
-      {/* Page header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="card p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-neutral-900 dark:text-white">Analytics & Reporting</h1>
-          <p className="text-neutral-500 dark:text-neutral-400 mt-1">
-            Comprehensive insights across the hospital network
+          <div className="font-mono text-[11px] uppercase tracking-widest text-primary-500 dark:text-success-400">
+            Executive Supply Intelligence
+          </div>
+          <h1 className="font-display text-2xl font-bold mt-1">Analytics & Reporting</h1>
+          <p className="text-sm text-neutral-500 mt-0.5">
+            Live database aggregations across consumption, inventory valuation, and financial exposure
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <DateRangePicker
-            name="date_range"
-            value={dateRange}
-            onChange={handleDateRangeChange}
-            placeholder="Select date range"
-            presets={[
-              { label: 'Last 7 days', days: 7 },
-              { label: 'Last 30 days', days: 30 },
-              { label: 'Last 90 days', days: 90 },
-              { label: 'This year', days: 365 },
-            ]}
-            className="w-48"
-          />
-          <Select
-            value={granularity}
-            onChange={(e) => setGranularity(e.target.value)}
-            options={[
-              { value: 'daily', label: 'Daily' },
-              { value: 'weekly', label: 'Weekly' },
-              { value: 'monthly', label: 'Monthly' },
-            ]}
-            className="w-32"
-          />
-          <Button variant="outline" onClick={() => refreshOverview()} leftIcon={<RefreshCw className="w-4 h-4" />}>
-            Refresh
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={days}
+            onChange={(e) => {
+              const d = Number(e.target.value)
+              setDays(d)
+              refreshDash({ days: d })
+              refreshCons({ days: d })
+            }}
+            className="input w-36 text-xs"
+          >
+            <option value={7}>Last 7 days</option>
+            <option value={30}>Last 30 days</option>
+            <option value={90}>Last 90 days</option>
+          </select>
+          <Button variant="outline" size="sm" onClick={() => handleExport('inventory')} leftIcon={<Download className="w-3.5 h-3.5" />}>
+            Inventory CSV
           </Button>
-          <Button variant="outline" onClick={() => handleExport('pdf')} leftIcon={<Download className="w-4 h-4" />}>
-            Export PDF
+          <Button variant="outline" size="sm" onClick={() => handleExport('consumption')} leftIcon={<Download className="w-3.5 h-3.5" />}>
+            Consumption CSV
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => refreshDash({ days })} leftIcon={<RefreshCw className="w-3.5 h-3.5" />}>
+            Sync
           </Button>
         </div>
       </div>
 
-      {/* Report tabs */}
-      <Card>
-        <Card.Content className="pt-0">
-          <Tabs defaultValue={activeReport} onValueChange={setActiveReport}>
-            <TabList className="grid w-full grid-cols-5">
-              {reports.map(report => (
-                <Tab key={report.id} value={report.id} className="flex items-center justify-center gap-2">
-                  <report.icon className="w-4 h-4" />
-                  {report.label}
-                </Tab>
+      {/* Financial Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 border border-neutral-200 dark:border-neutral-800 rounded-lg overflow-hidden bg-neutral-0 dark:bg-neutral-900 divide-y lg:divide-y-0 lg:divide-x divide-neutral-200 dark:divide-neutral-800">
+        <div className="p-4">
+          <div className="font-mono text-[11px] uppercase text-neutral-500">Inventory Valuation</div>
+          <div className="font-display text-2xl font-bold tabular-nums mt-1">
+            ${Math.round(financial?.total_inventory_value ?? 0).toLocaleString()}
+          </div>
+        </div>
+        <div className="p-4">
+          <div className="font-mono text-[11px] uppercase text-warning-500">Expiry Exposure (30d)</div>
+          <div className="font-display text-2xl font-bold tabular-nums mt-1 text-warning-500">
+            ${Math.round(financial?.expiring_at_risk_value ?? 0).toLocaleString()}
+          </div>
+        </div>
+        <div className="p-4">
+          <div className="font-mono text-[11px] uppercase text-neutral-500">Total Network Beds</div>
+          <div className="font-display text-2xl font-bold tabular-nums mt-1">
+            {(overview?.total_beds ?? 0).toLocaleString()}
+          </div>
+        </div>
+        <div className="p-4">
+          <div className="font-mono text-[11px] uppercase text-neutral-500">Units Consumed ({days}d)</div>
+          <div className="font-display text-2xl font-bold tabular-nums mt-1">
+            {(consumption?.total_consumed ?? 0).toLocaleString()}
+          </div>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex items-center gap-2 border-b border-neutral-200 dark:border-neutral-800">
+        {[
+          { id: 'consumption', label: 'Consumption Trends' },
+          { id: 'inventory', label: 'Inventory & Expiry Buckets' },
+          { id: 'hospitals', label: 'Hospital Comparison' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setActiveTab(t.id)}
+            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              activeTab === t.id
+                ? 'border-primary-500 text-primary-600 dark:border-success-400 dark:text-success-400'
+                : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'consumption' && (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          <div className="xl:col-span-8 card p-5">
+            <h2 className="font-display text-lg font-bold mb-4">Daily Consumption ({days}d)</h2>
+            <AreaChart
+              data={consumption?.trend || []}
+              xKey="date"
+              series={[{ key: 'quantity', name: 'Units Consumed', color: '#0a5c4a' }]}
+              height={300}
+            />
+          </div>
+          <div className="xl:col-span-4 card p-5">
+            <h2 className="font-display text-lg font-bold mb-4">Top Consumed Medicines</h2>
+            <div className="space-y-3">
+              {(consumption?.top_medicines || []).slice(0, 8).map((m) => (
+                <div key={m.name} className="flex items-center justify-between text-xs border-b border-neutral-200/60 dark:border-neutral-800 pb-2">
+                  <span className="font-medium truncate pr-2">{m.name}</span>
+                  <span className="font-mono font-semibold tabular-nums">{m.quantity.toLocaleString()}</span>
+                </div>
               ))}
-            </TabList>
+            </div>
+          </div>
+        </div>
+      )}
 
-            {/* Overview Tab */}
-            <TabPanel value="overview">
-              <div className="space-y-6 pt-6">
-                {/* KPIs */}
-                <StatGrid columns={4}>
-                  <StatCard
-                    title="Total Hospitals"
-                    value={overview?.network?.total_hospitals || 0}
-                    change={overview?.network?.hospitals_change || 0}
-                    trend={(overview?.network?.hospitals_change || 0) >= 0 ? 'up' : 'down'}
-                    icon={Building2}
-                    iconColor="primary"
-                  />
-                  <StatCard
-                    title="Total Medicines"
-                    value={overview?.network?.total_medicines || 0}
-                    change={overview?.network?.medicines_change || 0}
-                    trend={(overview?.network?.medicines_change || 0) >= 0 ? 'up' : 'down'}
-                    icon={Pill}
-                    iconColor="success"
-                  />
-                  <StatCard
-                    title="Total Consumption"
-                    value={overview?.consumption?.total_consumption?.toLocaleString() || 0}
-                    change={overview?.consumption?.consumption_change || 0}
-                    trend={(overview?.consumption?.consumption_change || 0) >= 0 ? 'up' : 'down'}
-                    icon={TrendingUp}
-                    iconColor="info"
-                  />
-                  <StatCard
-                    title="Inventory Value"
-                    value={`$${((overview?.inventory?.total_value || 0) / 1000).toFixed(1)}K`}
-                    change={overview?.inventory?.value_change || 0}
-                    trend={(overview?.inventory?.value_change || 0) >= 0 ? 'up' : 'down'}
-                    icon={DollarSign}
-                    iconColor="warning"
-                  />
-                </StatGrid>
+      {activeTab === 'inventory' && (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <div className="card p-5">
+            <h2 className="font-display text-lg font-bold mb-4">Batch Expiry Horizon Distribution</h2>
+            <BarChart
+              data={inventory?.expiry_distribution || []}
+              xKey="bucket"
+              series={[{ key: 'count', name: 'Batches', color: '#c97a10' }]}
+              height={280}
+            />
+          </div>
+          <div className="card p-5">
+            <h2 className="font-display text-lg font-bold mb-4">Stock Value by Therapeutic Category</h2>
+            <BarChart
+              data={(inventory?.by_category || []).slice(0, 8)}
+              xKey="category"
+              series={[{ key: 'value', name: 'Value ($)', color: '#1d4e89' }]}
+              height={280}
+            />
+          </div>
+        </div>
+      )}
 
-                {/* Charts row */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* Consumption Trend */}
-                  <Card>
-                    <Card.Header title="Consumption Trend" subtitle={`Granularity: ${granularity}`} />
-                    <Card.Content>
-                      {overview?.consumption?.trend?.length > 0 ? (
-                        <LineChart
-                          data={overview.consumption.trend}
-                          xKey="date"
-                          series={[
-                            { key: 'consumption', name: 'Consumption', color: '#0d9488' },
-                          ]}
-                          height={300}
-                        />
-                      ) : (
-                        <EmptyState iconType="forecast" title="No consumption data" size="sm" />
-                      )}
-                    </Card.Content>
-                  </Card>
-
-                  {/* Stock Levels */}
-                  <Card>
-                    <Card.Header title="Network Stock Levels" />
-                    <Card.Content>
-                      {overview?.inventory?.stock_distribution?.length > 0 ? (
-                        <BarChart
-                          data={overview.inventory.stock_distribution}
-                          xKey="category"
-                          series={[
-                            { key: 'in_stock', name: 'In Stock', color: '#16a34a' },
-                            { key: 'low_stock', name: 'Low Stock', color: '#ca8a04' },
-                            { key: 'critical', name: 'Critical', color: '#dc2626' },
-                          ]}
-                          height={300}
-                          stacked={true}
-                        />
-                      ) : (
-                        <EmptyState iconType="medicine" title="No inventory data" size="sm" />
-                      )}
-                    </Card.Content>
-                  </Card>
-                </div>
-
-                {/* Second chart row */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* Expiry Distribution */}
-                  <Card>
-                    <Card.Header title="Expiry Distribution" />
-                    <Card.Content>
-                      {overview?.expiry?.distribution?.length > 0 ? (
-                        <PieChart
-                          data={overview.expiry.distribution}
-                          nameKey="label"
-                          valueKey="value"
-                          height={300}
-                          innerRadius={60}
-                        />
-                      ) : (
-                        <EmptyState iconType="expiry" title="No expiry data" size="sm" />
-                      )}
-                    </Card.Content>
-                  </Card>
-
-                  {/* Top Medicines */}
-                  <Card>
-                    <Card.Header title="Top Consumed Medicines" />
-                    <Card.Content>
-                      {overview?.consumption?.top_medicines?.length > 0 ? (
-                        <BarChart
-                          data={overview.consumption.top_medicines}
-                          xKey="name"
-                          series={[
-                            { key: 'quantity', name: 'Units', color: '#0d9488', orientation: 'horizontal' },
-                          ]}
-                          height={300}
-                          horizontal={true}
-                        />
-                      ) : (
-                        <EmptyState iconType="medicine" title="No medicine data" size="sm" />
-                      )}
-                    </Card.Content>
-                  </Card>
-                </div>
-              </div>
-            </TabPanel>
-
-            {/* Network Tab */}
-            <TabPanel value="network">
-              <div className="space-y-6 pt-6">
-                <StatGrid columns={4}>
-                  <StatCard title="Active Hospitals" value={network?.active_hospitals || 0} icon={Building2} iconColor="primary" />
-                  <StatCard title="Total Beds" value={network?.total_beds?.toLocaleString() || 0} icon={Users} iconColor="success" />
-                  <StatCard title="Regions Covered" value={network?.regions || 0} icon={Building2} iconColor="info" />
-                  <StatCard title="Avg Occupancy" value={`${network?.avg_occupancy || 0}%`} icon={Users} iconColor="warning" />
-                </StatGrid>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <Card>
-                    <Card.Header title="Hospitals by Type" />
-                    <Card.Content>
-                      {network?.by_type?.length > 0 ? (
-                        <PieChart
-                          data={network.by_type}
-                          nameKey="type"
-                          valueKey="count"
-                          height={300}
-                        />
-                      ) : (
-                        <EmptyState iconType="network" title="No hospital type data" size="sm" />
-                      )}
-                    </Card.Content>
-                  </Card>
-
-                  <Card>
-                    <Card.Header title="Hospitals by Region" />
-                    <Card.Content>
-                      {network?.by_region?.length > 0 ? (
-                        <BarChart
-                          data={network.by_region}
-                          xKey="region"
-                          series={[{ key: 'count', name: 'Hospitals', color: '#0d9488' }]}
-                          height={300}
-                        />
-                      ) : (
-                        <EmptyState iconType="network" title="No region data" size="sm" />
-                      )}
-                    </Card.Content>
-                  </Card>
-                </div>
-
-                <Card>
-                  <Card.Header title="Hospital Performance" />
-                  <Card.Content className="pt-0">
-                    {network?.hospital_performance?.length > 0 ? (
-                      <DataTable
-                        columns={[
-                          { key: 'name', header: 'Hospital' },
-                          { key: 'type', header: 'Type' },
-                          { key: 'beds', header: 'Beds', align: 'right' },
-                          { key: 'occupancy', header: 'Occupancy', align: 'right', render: (v) => `${v}%` },
-                          { key: 'medicines_tracked', header: 'Medicines', align: 'right' },
-                          { key: 'stockout_risk', header: 'Stockout Risk', render: (v) => <Badge variant={v >= 80 ? 'danger' : v >= 50 ? 'warning' : 'success'}>{v}%</Badge> },
-                        ]}
-                        data={network.hospital_performance}
-                        striped={true}
-                        hoverable={true}
-                      />
-                    ) : (
-                      <EmptyState iconType="network" title="No performance data" size="sm" />
-                    )}
-                  </Card.Content>
-                </Card>
-              </div>
-            </TabPanel>
-
-            {/* Consumption Tab */}
-            <TabPanel value="consumption">
-              <div className="space-y-6 pt-6">
-                <StatGrid columns={4}>
-                  <StatCard title="Total Units" value={consumption?.total_units?.toLocaleString() || 0} icon={Package} iconColor="primary" />
-                  <StatCard title="Avg Daily" value={consumption?.avg_daily?.toLocaleString() || 0} icon={TrendingUp} iconColor="success" />
-                  <StatCard title="Peak Day" value={consumption?.peak_day?.toLocaleString() || 0} icon={TrendingUp} iconColor="warning" />
-                  <StatCard title="Trend" value={`${consumption?.trend_direction || 'stable'}`} icon={consumption?.trend_direction === 'up' ? TrendingUp : consumption?.trend_direction === 'down' ? TrendingDown : Minus} iconColor="info" />
-                </StatGrid>
-
-                <Card>
-                  <Card.Header title="Consumption by Category" />
-                  <Card.Content>
-                    {consumption?.by_category?.length > 0 ? (
-                      <BarChart
-                        data={consumption.by_category}
-                        xKey="category"
-                        series={[{ key: 'quantity', name: 'Units', color: '#0d9488' }]}
-                        height={350}
-                      />
-                    ) : (
-                      <EmptyState iconType="medicine" title="No category data" size="sm" />
-                    )}
-                  </Card.Content>
-                </Card>
-
-                <Card>
-                  <Card.Header title="Consumption by Hospital" />
-                  <Card.Content>
-                    {consumption?.by_hospital?.length > 0 ? (
-                      <DataTable
-                        columns={[
-                          { key: 'hospital', header: 'Hospital' },
-                          { key: 'total_units', header: 'Total Units', align: 'right', render: (v) => v.toLocaleString() },
-                          { key: 'avg_daily', header: 'Avg Daily', align: 'right', render: (v) => v.toFixed(1) },
-                          { key: 'top_medicine', header: 'Top Medicine' },
-                          { key: 'growth', header: 'Growth', align: 'right', render: (v) => <span className={v >= 0 ? 'text-success-600' : 'text-danger-600'}>{v >= 0 ? '+' : ''}{v.toFixed(1)}%</span> },
-                        ]}
-                        data={consumption.by_hospital}
-                        striped={true}
-                        hoverable={true}
-                      />
-                    ) : (
-                      <EmptyState iconType="network" title="No hospital consumption data" size="sm" />
-                    )}
-                  </Card.Content>
-                </Card>
-              </div>
-            </TabPanel>
-
-            {/* Inventory Tab */}
-            <TabPanel value="inventory">
-              <div className="space-y-6 pt-6">
-                <StatGrid columns={4}>
-                  <StatCard title="Total Batches" value={inventory?.total_batches || 0} icon={Package} iconColor="primary" />
-                  <StatCard title="Total Quantity" value={inventory?.total_quantity?.toLocaleString() || 0} icon={Package} iconColor="success" />
-                  <StatCard title="Total Value" value={`$${((inventory?.total_value || 0) / 1000).toFixed(1)}K`} icon={DollarSign} iconColor="info" />
-                  <StatCard title="Expiring (30d)" value={inventory?.expiring_30d || 0} icon={Clock} iconColor="warning" />
-                </StatGrid>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <Card>
-                    <Card.Header title="Stock by Category" />
-                    <Card.Content>
-                      {inventory?.by_category?.length > 0 ? (
-                        <PieChart
-                          data={inventory.by_category}
-                          nameKey="category"
-                          valueKey="value"
-                          height={300}
-                        />
-                      ) : (
-                        <EmptyState iconType="medicine" title="No category data" size="sm" />
-                      )}
-                    </Card.Content>
-                  </Card>
-
-                  <Card>
-                    <Card.Header title="Stock by Hospital" />
-                    <Card.Content>
-                      {inventory?.by_hospital?.length > 0 ? (
-                        <BarChart
-                          data={inventory.by_hospital}
-                          xKey="hospital"
-                          series={[
-                            { key: 'in_stock', name: 'In Stock', color: '#16a34a' },
-                            { key: 'low_stock', name: 'Low Stock', color: '#ca8a04' },
-                            { key: 'critical', name: 'Critical', color: '#dc2626' },
-                          ]}
-                          height={300}
-                          stacked={true}
-                        />
-                      ) : (
-                        <EmptyState iconType="network" title="No hospital data" size="sm" />
-                      )}
-                    </Card.Content>
-                  </Card>
-                </div>
-
-                <Card>
-                  <Card.Header title="Inventory Movements" />
-                  <Card.Content className="pt-0">
-                    {inventory?.movements?.length > 0 ? (
-                      <DataTable
-                        columns={[
-                          { key: 'date', header: 'Date', render: (v) => new Date(v).toLocaleDateString() },
-                          { key: 'type', header: 'Type', render: (v) => <Badge variant={v === 'in' ? 'success' : v === 'out' ? 'danger' : 'warning'}>{v}</Badge> },
-                          { key: 'medicine', header: 'Medicine' },
-                          { key: 'hospital', header: 'Hospital' },
-                          { key: 'quantity', header: 'Qty', align: 'right', render: (v) => v.toLocaleString() },
-                          { key: 'department', header: 'Department' },
-                        ]}
-                        data={inventory.movements}
-                        striped={true}
-                        hoverable={true}
-                      />
-                    ) : (
-                      <EmptyState iconType="data" title="No movement data" size="sm" />
-                    )}
-                  </Card.Content>
-                </Card>
-              </div>
-            </TabPanel>
-
-            {/* Financial Tab */}
-            <TabPanel value="financial">
-              <div className="space-y-6 pt-6">
-                <StatGrid columns={4}>
-                  <StatCard title="Total Procurement" value={`$${((financial?.total_procurement || 0) / 1000).toFixed(1)}K`} icon={DollarSign} iconColor="primary" />
-                  <StatCard title="Total Transfers" value={`$${((financial?.total_transfers || 0) / 1000).toFixed(1)}K`} icon={ArrowRightLeft} iconColor="success" />
-                  <StatCard title="Waste Cost" value={`$${((financial?.waste_cost || 0) / 1000).toFixed(1)}K`} icon={AlertTriangle} iconColor="danger" />
-                  <StatCard title="Avg Unit Cost" value={`$${(financial?.avg_unit_cost || 0).toFixed(2)}`} icon={DollarSign} iconColor="info" />
-                </StatGrid>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <Card>
-                    <Card.Header title="Procurement by Month" />
-                    <Card.Content>
-                      {financial?.procurement_trend?.length > 0 ? (
-                        <AreaChart
-                          data={financial.procurement_trend}
-                          xKey="month"
-                          series={[{ key: 'amount', name: 'Procurement', color: '#0d9488' }]}
-                          height={300}
-                        />
-                      ) : (
-                        <EmptyState iconType="data" title="No procurement trend data" size="sm" />
-                      )}
-                    </Card.Content>
-                  </Card>
-
-                  <Card>
-                    <Card.Header title="Cost by Category" />
-                    <Card.Content>
-                      {financial?.by_category?.length > 0 ? (
-                        <PieChart
-                          data={financial.by_category}
-                          nameKey="category"
-                          valueKey="cost"
-                          height={300}
-                        />
-                      ) : (
-                        <EmptyState iconType="medicine" title="No cost category data" size="sm" />
-                      )}
-                    </Card.Content>
-                  </Card>
-                </div>
-
-                <Card>
-                  <Card.Header title="Top Suppliers by Spend" />
-                  <Card.Content className="pt-0">
-                    {financial?.top_suppliers?.length > 0 ? (
-                      <DataTable
-                        columns={[
-                          { key: 'name', header: 'Supplier' },
-                          { key: 'orders', header: 'Orders', align: 'right' },
-                          { key: 'total_spend', header: 'Total Spend', align: 'right', render: (v) => `$${v.toLocaleString()}` },
-                          { key: 'avg_order', header: 'Avg Order', align: 'right', render: (v) => `$${v.toLocaleString()}` },
-                          { key: 'on_time_rate', header: 'On-Time %', align: 'right', render: (v) => `${(v * 100).toFixed(1)}%` },
-                        ]}
-                        data={financial.top_suppliers}
-                        striped={true}
-                        hoverable={true}
-                      />
-                    ) : (
-                      <EmptyState iconType="network" title="No supplier data" size="sm" />
-                    )}
-                  </Card.Content>
-                </Card>
-              </div>
-            </TabPanel>
-          </Tabs>
-        </Card.Content>
-      </Card>
+      {activeTab === 'hospitals' && (
+        <div className="card overflow-hidden">
+          <div className="table-container">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Hospital</th>
+                  <th>Type</th>
+                  <th className="text-right">Beds</th>
+                  <th className="text-right">Batches</th>
+                  <th className="text-right">Total Units</th>
+                  <th className="text-right">Valuation</th>
+                  <th className="text-right">Expiring 30d</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(overview?.hospitals || []).map((h) => (
+                  <tr key={h.hospital_id}>
+                    <td className="font-medium">{h.name}</td>
+                    <td className="font-mono text-xs">{h.hospital_type}</td>
+                    <td className="text-right font-mono">{h.bed_capacity}</td>
+                    <td className="text-right font-mono">{h.total_batches}</td>
+                    <td className="text-right font-mono">{h.total_units?.toLocaleString()}</td>
+                    <td className="text-right font-mono">${Math.round(h.total_value || 0).toLocaleString()}</td>
+                    <td className="text-right font-mono text-warning-500">{h.expiring_30_days}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

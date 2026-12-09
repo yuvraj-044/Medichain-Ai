@@ -1,74 +1,46 @@
 import { api } from './api'
 
+const unwrap = (res) => res.data?.data ?? res.data
+
 export const redistributionService = {
-  // Recommendations
   async getRecommendations(params = {}) {
-    const response = await api.get('/redistribution/recommendations', { params })
-    return response.data.data
+    const response = await api.get('/transfers/recommendations', { params })
+    return response.data?.recommendations ?? unwrap(response)
   },
-
-  async generateRecommendations(data) {
-    const response = await api.post('/redistribution/generate', data)
-    return response.data.data
+  async validateTransfer(data) {
+    const response = await api.post('/transfers/validate', data)
+    return unwrap(response)
   },
-
-  async matchDonorsRecipients(data) {
-    const response = await api.post('/redistribution/match', data)
-    return response.data.data
+  async listTransfers(params = {}) {
+    const response = await api.get('/transfers/', { params })
+    return response.data?.data ?? response.data
   },
-
-  // Donors
-  async getEligibleDonors(params = {}) {
-    const response = await api.get('/redistribution/donors', { params })
-    return response.data.data
+  async getTransfer(id) {
+    const response = await api.get(`/transfers/${id}`)
+    return unwrap(response)
   },
-
-  // Proposals
-  async getProposals(params = {}) {
-    const response = await api.get('/redistribution/proposals', { params })
-    return response.data.data
-  },
-
   async createProposal(data) {
-    const response = await api.post('/redistribution/proposals', data)
-    return response.data.data
+    const response = await api.post('/transfers/', data)
+    return unwrap(response)
   },
-
-  async approveProposal(id) {
-    const response = await api.patch(`/redistribution/proposals/${id}/approve`, { status: 'approved' })
-    return response.data.data
+  async approveTransfer(id, notes = null) {
+    const response = await api.post(`/transfers/${id}/approve`, { notes })
+    return unwrap(response)
   },
-
-  async rejectProposal(id, reason) {
-    const response = await api.patch(`/redistribution/proposals/${id}/reject`, { status: 'rejected', rejection_reason: reason })
-    return response.data.data
+  async rejectTransfer(id, reason) {
+    const response = await api.post(`/transfers/${id}/reject`, { reason })
+    return unwrap(response)
   },
-
-  async executeProposal(id) {
-    const response = await api.patch(`/redistribution/proposals/${id}/execute`, { status: 'executed' })
-    return response.data.data
+  async dispatchTransfer(id, data = {}) {
+    const response = await api.post(`/transfers/${id}/dispatch`, data)
+    return unwrap(response)
   },
-
-  // Active transfers
-  async getActiveTransfers(params = {}) {
-    const response = await api.get('/redistribution/transfers', { params })
-    return response.data.data
-  },
-
   async receiveTransfer(id, data) {
-    const response = await api.patch(`/redistribution/transfers/${id}/receive`, data)
-    return response.data.data
+    const response = await api.post(`/transfers/${id}/receive`, data)
+    return unwrap(response)
   },
-
-  // History
-  async getHistory(params = {}) {
-    const response = await api.get('/redistribution/history', { params })
-    return response.data.data
-  },
-
-  // Statistics
-  async getStats() {
-    const response = await api.get('/redistribution/stats')
-    return response.data.data
+  async cancelTransfer(id, reason = 'Cancelled by user') {
+    const response = await api.post(`/transfers/${id}/cancel`, { reason })
+    return unwrap(response)
   },
 }

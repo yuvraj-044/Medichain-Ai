@@ -6,6 +6,8 @@ from datetime import date, datetime
 from uuid import UUID
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.common import PaginatedResponse
+
 
 # =========================================================================
 # Forecast Request/Response
@@ -36,8 +38,10 @@ class ForecastRequest(BaseModel):
 
 class ForecastPoint(BaseModel):
     """Single point in a forecast."""
-    forecast_date: date = Field(..., description="Forecast date")
-    predicted_demand: float = Field(..., ge=0, description="Predicted demand")
+    forecast_date: date | None = Field(None, description="Forecast date")
+    predicted_demand: float = Field(..., description="Predicted demand")
+    lower_bound: float | None = Field(None, description="Lower confidence bound")
+    upper_bound: float | None = Field(None, description="Upper confidence bound")
 
 
 class ForecastResponse(BaseModel):
@@ -83,7 +87,7 @@ class StockoutRiskResponse(BaseModel):
     safety_stock: int
     average_daily_demand: float
     days_of_supply: float
-    stockout_date: date = Field(default_factory=lambda: date(1970, 1, 1))
+    stockout_date: Optional[date] = None
     stockout_probability: float
     risk_score: int
     risk_level: str
@@ -99,7 +103,7 @@ class StockoutRiskResponse(BaseModel):
 
 class StockoutRiskListResponse(BaseModel):
     """Response with multiple stockout risk assessments."""
-    hospital_id: UUID = Field(default=None)
+    hospital_id: Optional[UUID] = None
     horizon_days: int
     model: str
     generated_at: datetime
@@ -107,6 +111,15 @@ class StockoutRiskListResponse(BaseModel):
     critical_count: int
     high_count: int
     assessments: List[StockoutRiskResponse]
+    top_risks: List[StockoutRiskResponse] = Field(default_factory=list)
+
+
+class ForecastPageResponse(PaginatedResponse[ForecastResponse]):
+    """Paginated forecasts for one hospital-medicine pair."""
+
+
+class StockoutRiskPageResponse(PaginatedResponse[StockoutRiskResponse]):
+    """Paginated stockout risk assessments."""
 
 
 class CriticalAlertResponse(BaseModel):
@@ -118,7 +131,7 @@ class CriticalAlertResponse(BaseModel):
     risk_score: int
     risk_level: str
     days_of_supply: float
-    stockout_date: date = Field(default_factory=lambda: date(1970, 1, 1))
+    stockout_date: Optional[date] = None
     stockout_probability: float
     current_stock: int
     safety_stock: int

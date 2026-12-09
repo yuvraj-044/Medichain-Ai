@@ -1,78 +1,28 @@
 import { useCallback } from 'react'
 import { usePaginatedList, useMutation, useApi } from './useApi'
 
-// Transfer recommendations
 export function useTransferRecommendations(params = {}) {
-  const {
-    data: recommendations = [],
-    pagination,
-    loading,
-    error,
-    fetchData,
-    refresh,
-    setPage,
-    setPageSize,
-    goToPage,
-  } = usePaginatedList('/redistribution/recommendations', {
-    initialParams: params,
-    initialPage: params.page || 1,
-    initialPageSize: params.page_size || 20,
+  const { data: rawData, loading, error, execute: fetchRecs } = useApi('/transfers/recommendations', {
+    immediate: true,
+    params,
   })
 
-  const generateMutation = useMutation('/redistribution/generate', { onSuccess: () => refresh() })
-  const matchMutation = useMutation('/redistribution/match', { onSuccess: () => refresh() })
-
-  const generate = useCallback(async (data) => generateMutation.create(data), [generateMutation])
-  const match = useCallback(async (data) => matchMutation.create(data), [matchMutation])
+  const recommendations = rawData?.recommendations || (Array.isArray(rawData) ? rawData : [])
+  const refresh = useCallback((overrideParams = {}) => fetchRecs(overrideParams), [fetchRecs])
 
   return {
     recommendations,
-    pagination,
+    total: rawData?.total ?? recommendations.length,
     loading,
     error,
     refresh,
-    fetchData,
-    setPage,
-    setPageSize,
-    goToPage,
-    generate,
-    match,
-    generating: generateMutation.loading || matchMutation.loading,
   }
 }
 
-// Donor hospitals
 export function useEligibleDonors(params = {}) {
-  const {
-    data: donors = [],
-    pagination,
-    loading,
-    error,
-    fetchData,
-    refresh,
-    setPage,
-    setPageSize,
-    goToPage,
-  } = usePaginatedList('/redistribution/donors', {
-    initialParams: params,
-    initialPage: params.page || 1,
-    initialPageSize: params.page_size || 20,
-  })
-
-  return {
-    donors,
-    pagination,
-    loading,
-    error,
-    refresh,
-    fetchData,
-    setPage,
-    setPageSize,
-    goToPage,
-  }
+  return useTransferRecommendations(params)
 }
 
-// Transfer proposals
 export function useTransferProposals(params = {}) {
   const {
     data: proposals = [],
@@ -84,24 +34,25 @@ export function useTransferProposals(params = {}) {
     setPage,
     setPageSize,
     goToPage,
-  } = usePaginatedList('/redistribution/proposals', {
+  } = usePaginatedList('/transfers/', {
     initialParams: params,
     initialPage: params.page || 1,
     initialPageSize: params.page_size || 20,
   })
 
-  const createMutation = useMutation('/redistribution/proposals', { onSuccess: () => refresh() })
-  const approveMutation = useMutation('/redistribution/proposals', { onSuccess: () => refresh() })
-  const rejectMutation = useMutation('/redistribution/proposals', { onSuccess: () => refresh() })
-  const executeMutation = useMutation('/redistribution/proposals', { onSuccess: () => refresh() })
+  const createMutation = useMutation('/transfers/', { onSuccess: () => refresh() })
+  const actionMutation = useMutation('/transfers/', { onSuccess: () => refresh() })
 
   const create = useCallback(async (data) => createMutation.create(data), [createMutation])
-  const approve = useCallback(async (id) => approveMutation.patch({ status: 'approved' }, { url: `/redistribution/proposals/${id}/approve` }), [approveMutation])
-  const reject = useCallback(async (id, reason) => rejectMutation.patch({ status: 'rejected', rejection_reason: reason }, { url: `/redistribution/proposals/${id}/reject` }), [rejectMutation])
-  const execute = useCallback(async (id) => executeMutation.patch({ status: 'executed' }, { url: `/redistribution/proposals/${id}/execute` }), [executeMutation])
+  const approve = useCallback(async (id, notes = null) => actionMutation.post({ notes }, { url: `/transfers/${id}/approve` }), [actionMutation])
+  const reject = useCallback(async (id, reason) => actionMutation.post({ reason }, { url: `/transfers/${id}/reject` }), [actionMutation])
+  const dispatch = useCallback(async (id, data = {}) => actionMutation.post(data, { url: `/transfers/${id}/dispatch` }), [actionMutation])
+  const receive = useCallback(async (id, data) => actionMutation.post(data, { url: `/transfers/${id}/receive` }), [actionMutation])
+  const cancel = useCallback(async (id, reason = 'Cancelled') => actionMutation.post({ reason }, { url: `/transfers/${id}/cancel` }), [actionMutation])
 
   return {
     proposals,
+    transfers: proposals,
     pagination,
     loading,
     error,
@@ -113,87 +64,23 @@ export function useTransferProposals(params = {}) {
     create,
     approve,
     reject,
-    execute,
-    creating: createMutation.loading,
-    approving: approveMutation.loading,
-    rejecting: rejectMutation.loading,
-    executing: executeMutation.loading,
-  }
-}
-
-// Active transfers
-export function useActiveTransfers(params = {}) {
-  const {
-    data: transfers = [],
-    pagination,
-    loading,
-    error,
-    fetchData,
-    refresh,
-    setPage,
-    setPageSize,
-    goToPage,
-  } = usePaginatedList('/redistribution/transfers', {
-    initialParams: params,
-    initialPage: params.page || 1,
-    initialPageSize: params.page_size || 20,
-  })
-
-  const receiveMutation = useMutation('/redistribution/transfers', { onSuccess: () => refresh() })
-
-  const receive = useCallback(async (id, data) => receiveMutation.patch(data, { url: `/redistribution/transfers/${id}/receive` }), [receiveMutation])
-
-  return {
-    transfers,
-    pagination,
-    loading,
-    error,
-    refresh,
-    fetchData,
-    setPage,
-    setPageSize,
-    goToPage,
+    dispatch,
     receive,
-    receiving: receiveMutation.loading,
+    cancel,
+    creating: createMutation.loading,
+    acting: actionMutation.loading,
   }
 }
 
-// Transfer history
+export function useActiveTransfers(params = {}) {
+  return useTransferProposals(params)
+}
+
 export function useTransferHistory(params = {}) {
-  const {
-    data: history = [],
-    pagination,
-    loading,
-    error,
-    fetchData,
-    refresh,
-    setPage,
-    setPageSize,
-    goToPage,
-  } = usePaginatedList('/redistribution/history', {
-    initialParams: params,
-    initialPage: params.page || 1,
-    initialPageSize: params.page_size || 20,
-  })
-
-  return {
-    history,
-    pagination,
-    loading,
-    error,
-    refresh,
-    fetchData,
-    setPage,
-    setPageSize,
-    goToPage,
-  }
+  return useTransferProposals({ ...params })
 }
 
-// Redistribution network statistics
-export function useRedistributionStats(options = {}) {
-  const { data: stats, loading, error, execute: fetchStats } = useApi('/redistribution/stats', options)
-
-  const refresh = useCallback(() => fetchStats(), [fetchStats])
-
-  return { stats, loading, error, refresh }
+export function useRedistributionStats() {
+  const { data: stats, loading, error, execute } = useApi('/analytics/dashboard', { immediate: true })
+  return { stats, loading, error, refresh: execute }
 }

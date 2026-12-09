@@ -345,6 +345,10 @@ class ForecastingService:
             medicine_criticality=criticality,
             lead_time_days=lead_time
         )
+        assessment.hospital_id = hospital_id
+        assessment.medicine_id = medicine_id
+        assessment.hospital_name = hospital_name
+        assessment.medicine_name = medicine_name
 
         return assessment
 

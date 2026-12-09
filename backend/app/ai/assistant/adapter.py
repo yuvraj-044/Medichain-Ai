@@ -19,6 +19,7 @@ class LLMProvider(str, Enum):
     """Supported LLM providers"""
     OPENAI = "openai"
     ANTHROPIC = "anthropic"
+    GEMINI = "gemini"
     RULE_BASED = "rule_based"
 
 
@@ -248,6 +249,91 @@ class AnthropicAdapter(LLMAdapter):
                 model=self.model,
                 success=False,
                 error=str(e)
+            )
+
+
+class GeminiAdapter(LLMAdapter):
+    """Google Gemini REST API adapter (no external SDK required)"""
+
+    def __init__(
+        self,
+        model: str = "gemini-2.5-flash",
+        api_key: Optional[str] = None,
+        **kwargs
+    ):
+        super().__init__(model, **kwargs)
+        self.api_key = api_key or os.getenv("GEMINI_API_KEY")
+
+    @property
+    def provider(self) -> LLMProvider:
+        return LLMProvider.GEMINI
+
+    async def is_available(self) -> bool:
+        return bool(self.api_key)
+
+    async def generate(
+        self,
+        messages: List[LLMMessage],
+        temperature: float = 0.3,
+        max_tokens: int = 2000,
+        **kwargs
+    ) -> LLMResponse:
+        if not self.api_key:
+            return LLMResponse(
+                content="",
+                provider=self.provider,
+                model=self.model,
+                success=False,
+                error="GEMINI_API_KEY not configured",
+            )
+
+        try:
+            import httpx
+            system_parts = [m.content for m in messages if m.role == "system"]
+            contents = [
+                {
+                    "role": "model" if m.role == "assistant" else "user",
+                    "parts": [{"text": m.content}],
+                }
+                for m in messages
+                if m.role != "system"
+            ]
+            payload = {
+                "contents": contents,
+                "generationConfig": {
+                    "temperature": temperature,
+                    "maxOutputTokens": max_tokens,
+                },
+            }
+            if system_parts:
+                payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_parts)}]}
+
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                resp = await client.post(url, json=payload)
+                resp.raise_for_status()
+                data = resp.json()
+
+            candidates = data.get("candidates", [])
+            text = ""
+            if candidates:
+                parts = candidates[0].get("content", {}).get("parts", [])
+                text = "".join(p.get("text", "") for p in parts)
+            return LLMResponse(
+                content=text,
+                provider=self.provider,
+                model=self.model,
+                success=bool(text),
+                error=None if text else "Empty response from Gemini",
+            )
+        except Exception as e:
+            logger.error(f"Gemini generation failed: {e}")
+            return LLMResponse(
+                content="",
+                provider=self.provider,
+                model=self.model,
+                success=False,
+                error=str(e),
             )
 
 
@@ -562,6 +648,8 @@ def create_llm_adapter(
         return OpenAIAdapter(model=model or "gpt-4o", **kwargs)
     elif provider_lower == "anthropic":
         return AnthropicAdapter(model=model or "claude-3-5-sonnet-20241022", **kwargs)
+    elif provider_lower == "gemini":
+        return GeminiAdapter(model=model or "gemini-2.5-flash", **kwargs)
     elif provider_lower == "rule_based":
         return RuleBasedAdapter(**kwargs)
     else:

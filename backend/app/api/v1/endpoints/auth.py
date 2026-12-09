@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from datetime import datetime, timedelta
+from uuid import UUID
 
 from app.core.database import get_db
 from app.core.security import (
@@ -17,6 +18,7 @@ from app.schemas.auth import (
     LoginRequest,
     TokenResponse,
     UserResponse,
+    UserUpdate,
     CurrentUserResponse,
 )
 
@@ -120,7 +122,7 @@ async def refresh_token(
             detail="Invalid refresh token",
         )
 
-    result = await db.execute(select(User).where(User.id == user_id))
+    result = await db.execute(select(User).where(User.id == UUID(str(user_id))))
     user = result.scalar_one_or_none()
 
     if not user or not user.is_active:
@@ -179,6 +181,28 @@ async def logout(response: Response):
 
 @router.get("/me", response_model=CurrentUserResponse)
 async def get_current_user_info(current_user: User = Depends(get_current_user)):
+    return CurrentUserResponse(
+        id=current_user.id,
+        email=current_user.email,
+        full_name=current_user.full_name,
+        role=current_user.role,
+        hospital_id=current_user.hospital_id,
+        hospital_name=current_user.hospital.name if current_user.hospital else None,
+        permissions=current_user.permissions,
+        created_at=current_user.created_at,
+    )
+
+
+@router.put("/me", response_model=CurrentUserResponse)
+async def update_current_user_profile(
+    profile_data: UserUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if profile_data.full_name is not None:
+        current_user.full_name = profile_data.full_name
+    await db.commit()
+    await db.refresh(current_user)
     return CurrentUserResponse(
         id=current_user.id,
         email=current_user.email,

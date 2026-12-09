@@ -76,6 +76,12 @@ class Settings(BaseSettings):
     SENTRY_DSN: str = ""
     DATADOG_API_KEY: str = ""
 
+    # Optional AI / LLM Provider Keys (AI Assistant works deterministically without these)
+    LLM_PROVIDER: str = "auto"  # auto, openai, anthropic, gemini, rule_based
+    OPENAI_API_KEY: str = ""
+    ANTHROPIC_API_KEY: str = ""
+    GEMINI_API_KEY: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

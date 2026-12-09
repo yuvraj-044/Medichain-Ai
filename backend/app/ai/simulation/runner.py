@@ -396,7 +396,6 @@ class SimulationRunner:
         consumptions = result.scalars().all()
 
         # Group by medicine
-        from collections import defaultdict
         by_medicine = defaultdict(list)
         for c in consumptions:
             by_medicine[c.medicine_id].append(c.quantity)

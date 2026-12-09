@@ -1,75 +1,61 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
-import { api } from '../services/api'
+import { api, getAccessToken, setAuthTokens, clearAuthTokens } from '../services/api'
 
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
+  const [user, setUser] = useState(() => {
+    try {
+      const raw = localStorage.getItem('user') || sessionStorage.getItem('user')
+      return raw ? JSON.parse(raw) : null
+    } catch {
+      return null
+    }
+  })
+  const [token, setToken] = useState(() => getAccessToken())
   const [loading, setLoading] = useState(true)
-  const [token, setToken] = useState(null)
-  const [refreshToken, setRefreshToken] = useState(null)
 
-  // Initialize auth state from localStorage
+  const clearAuth = useCallback(() => {
+    setUser(null)
+    setToken(null)
+    clearAuthTokens()
+  }, [])
+
   useEffect(() => {
     const initAuth = async () => {
-      const storedToken = localStorage.getItem('access_token')
-      const storedRefreshToken = localStorage.getItem('refresh_token')
-      const storedUser = localStorage.getItem('user')
-
-      if (storedToken && storedUser) {
+      const storedToken = getAccessToken()
+      if (storedToken) {
         try {
-          setToken(storedToken)
-          setRefreshToken(storedRefreshToken)
-          setUser(JSON.parse(storedUser))
-
-          // Validate token by fetching user profile
-          api.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`
+          api.defaults.headers.common.Authorization = `Bearer ${storedToken}`
           const response = await api.get('/auth/me')
-          setUser(response.data)
-          localStorage.setItem('user', JSON.stringify(response.data))
-        } catch (err) {
-          // Token invalid, clear storage
+          const userData = response.data?.data || response.data
+          setUser(userData)
+          setToken(storedToken)
+          const persistent = !!localStorage.getItem('access_token')
+          setAuthTokens(storedToken, userData, persistent)
+        } catch {
           clearAuth()
         }
+      } else {
+        clearAuth()
       }
       setLoading(false)
     }
 
     initAuth()
-  }, [])
+  }, [clearAuth])
 
-  const clearAuth = useCallback(() => {
-    setUser(null)
-    setToken(null)
-    setRefreshToken(null)
-    localStorage.removeItem('access_token')
-    localStorage.removeItem('refresh_token')
-    localStorage.removeItem('user')
-    delete api.defaults.headers.common['Authorization']
-  }, [])
-
-  const login = useCallback(async (email, password, rememberMe = false) => {
+  const login = useCallback(async (email, password, rememberMe = true) => {
     const response = await api.post('/auth/login', { email, password })
+    const payload = response.data?.data || response.data
+    const accessToken = payload.access_token
+    const userData = payload.user
 
-    const { access_token, refresh_token, user: userData } = response.data
-
-    setToken(access_token)
-    setRefreshToken(refresh_token)
+    setToken(accessToken)
     setUser(userData)
+    setAuthTokens(accessToken, userData, rememberMe)
 
-    api.defaults.headers.common['Authorization'] = `Bearer ${access_token}`
-
-    if (rememberMe) {
-      localStorage.setItem('access_token', access_token)
-      localStorage.setItem('refresh_token', refresh_token)
-      localStorage.setItem('user', JSON.stringify(userData))
-    } else {
-      sessionStorage.setItem('access_token', access_token)
-      sessionStorage.setItem('refresh_token', refresh_token)
-      sessionStorage.setItem('user', JSON.stringify(userData))
-    }
-
-    return response.data
+    return payload
   }, [])
 
   const logout = useCallback(async () => {
@@ -86,53 +72,25 @@ export function AuthProvider({ children }) {
 
   const updateProfile = useCallback(async (updates) => {
     const response = await api.put('/auth/me', updates)
-    const updatedUser = { ...user, ...response.data }
+    const userData = response.data?.data || response.data
+    const updatedUser = { ...user, ...userData }
     setUser(updatedUser)
-
-    const storage = localStorage.getItem('access_token') ? localStorage : sessionStorage
-    storage.setItem('user', JSON.stringify(updatedUser))
-
-    return response.data
-  }, [user])
-
-  const refreshAccessToken = useCallback(async () => {
-    if (!refreshToken) return null
-
-    try {
-      const response = await api.post('/auth/refresh', { refresh_token: refreshToken })
-      const { access_token: newAccessToken, refresh_token: newRefreshToken } = response.data
-
-      setToken(newAccessToken)
-      setRefreshToken(newRefreshToken)
-      api.defaults.headers.common['Authorization'] = `Bearer ${newAccessToken}`
-
-      const storage = localStorage.getItem('access_token') ? localStorage : sessionStorage
-      storage.setItem('access_token', newAccessToken)
-      storage.setItem('refresh_token', newRefreshToken)
-
-      return newAccessToken
-    } catch (err) {
-      clearAuth()
-      return null
-    }
-  }, [refreshToken, clearAuth])
+    const persistent = !!localStorage.getItem('access_token')
+    setAuthTokens(token, updatedUser, persistent)
+    return updatedUser
+  }, [user, token])
 
   const value = {
     user,
     token,
     loading,
-    isAuthenticated: !!user,
+    isAuthenticated: !!user && !!token,
     login,
     logout,
     updateProfile,
-    refreshAccessToken,
   }
 
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>
-  )
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {

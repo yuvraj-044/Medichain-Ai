@@ -8,14 +8,21 @@ application data. Features:
 - Factual data retrieval from backend services
 - Explanation generation for recommendations
 """
-from app.ai.assistant.adapter import LLMAdapter, OpenAIAdapter, AnthropicAdapter, RuleBasedAdapter
-from app.ai.assistant.service import AssistantService
+from app.ai.assistant.adapter import (
+    AnthropicAdapter,
+    GeminiAdapter,
+    LLMAdapter,
+    OpenAIAdapter,
+    RuleBasedAdapter,
+)
 from app.ai.assistant.fallback import RuleBasedFallback
+from app.ai.assistant.service import AssistantService
 
 __all__ = [
     "LLMAdapter",
     "OpenAIAdapter",
     "AnthropicAdapter",
+    "GeminiAdapter",
     "RuleBasedAdapter",
     "AssistantService",
     "RuleBasedFallback",

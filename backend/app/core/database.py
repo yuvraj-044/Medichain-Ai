@@ -8,12 +8,21 @@ from app.models.base import Base
 from app.models import User, Hospital, Medicine  # noqa: F401
 
 
+# SQLite's async driver rejects QueuePool sizing arguments.
+_pool_kwargs = (
+    {}
+    if settings.DATABASE_URL.startswith("sqlite")
+    else {
+        "pool_size": settings.DATABASE_POOL_SIZE,
+        "max_overflow": settings.DATABASE_MAX_OVERFLOW,
+        "pool_pre_ping": True,
+    }
+)
+
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=settings.DATABASE_ECHO,
-    pool_size=settings.DATABASE_POOL_SIZE,
-    max_overflow=settings.DATABASE_MAX_OVERFLOW,
-    pool_pre_ping=True,
+    **_pool_kwargs,
 )
 
 async_session_maker = async_sessionmaker(

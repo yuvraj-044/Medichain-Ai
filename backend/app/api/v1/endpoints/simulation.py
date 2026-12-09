@@ -4,7 +4,7 @@ Simulation API Endpoints
 Emergency scenario simulator endpoints for testing crisis responses.
 """
 import logging
-from typing import List, Optional
+from typing import Dict, List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status

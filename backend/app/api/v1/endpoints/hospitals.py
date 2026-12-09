@@ -228,3 +228,73 @@ async def delete_hospital(
     await db.commit()
 
     return {"data": {"message": "Hospital deactivated"}}
+
+
+@router.get("/{hospital_id}/stats")
+async def get_hospital_stats(
+    hospital_id: UUID,
+    current_user: User = Depends(require_permission("hospitals:read")),
+    db: AsyncSession = Depends(get_db),
+):
+    from datetime import date, timedelta
+    from app.models.inventory import InventoryBatch, Consumption
+    from app.models.alert import Alert, AlertStatus
+
+    res = await db.execute(select(Hospital).where(Hospital.id == hospital_id))
+    hospital = res.scalar_one_or_none()
+    if not hospital:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hospital not found")
+
+    batch_res = await db.execute(
+        select(InventoryBatch).where(
+            InventoryBatch.hospital_id == hospital_id,
+            InventoryBatch.deleted_at.is_(None),
+        )
+    )
+    batches = batch_res.scalars().all()
+    today = date.today()
+    cutoff_30 = today + timedelta(days=30)
+
+    total_batches = len(batches)
+    total_quantity = sum(b.quantity_on_hand or 0 for b in batches)
+    available_quantity = sum(max(0, (b.quantity_on_hand or 0) - (b.quantity_reserved or 0)) for b in batches)
+    total_value = sum((b.quantity_on_hand or 0) * float(b.unit_cost or 0) for b in batches)
+    expiring_soon = sum(1 for b in batches if b.expiry_date <= cutoff_30)
+    unique_medicines = len({b.medicine_id for b in batches})
+
+    alert_count = await db.scalar(
+        select(func.count()).where(
+            Alert.hospital_id == hospital_id,
+            Alert.status == AlertStatus.ACTIVE,
+            Alert.deleted_at.is_(None),
+        )
+    ) or 0
+
+    since = today - timedelta(days=30)
+    consumed_30d = await db.scalar(
+        select(func.coalesce(func.sum(Consumption.quantity), 0)).where(
+            Consumption.hospital_id == hospital_id,
+            Consumption.consumption_date >= since,
+        )
+    ) or 0
+
+    return {
+        "hospital_id": str(hospital_id),
+        "total_medicines": unique_medicines,
+        "total_batches": total_batches,
+        "total_quantity": total_quantity,
+        "available_quantity": available_quantity,
+        "total_value": round(total_value, 2),
+        "expiring_30_days": expiring_soon,
+        "active_alerts": alert_count,
+        "consumed_last_30_days": int(consumed_30d),
+    }
+
+
+@router.get("/{hospital_id}/inventory-summary")
+async def get_hospital_inventory_summary(
+    hospital_id: UUID,
+    current_user: User = Depends(require_permission("hospitals:read")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await get_hospital_stats(hospital_id=hospital_id, current_user=current_user, db=db)

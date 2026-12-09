@@ -50,6 +50,7 @@ from app.schemas.procurement import (
     ConsolidatedOrderItem,
     ConsolidatedOrderResponse,
     OrderConsolidationResponse,
+    BudgetAllocationRequest,
     BudgetAllocationResponse,
     MultiHospitalPlanResponse,
     GenerateRecommendationsRequest,

@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { usePaginatedList, useMutation, useApi } from './useApi'
+import { inventoryService } from '../services/inventoryService'
 
-// Inventory batches
 export function useInventoryBatches(params = {}) {
   const {
     data: batches = [],
@@ -26,13 +26,14 @@ export function useInventoryBatches(params = {}) {
   const createMutation = useMutation('/inventory/batches', { onSuccess: () => refresh() })
   const updateMutation = useMutation('/inventory/batches', { onSuccess: () => refresh() })
   const deleteMutation = useMutation('/inventory/batches', { onSuccess: () => refresh() })
+  const adjustMutation = useMutation('/inventory/adjust', { onSuccess: () => refresh() })
+  const reserveMutation = useMutation('/inventory/reserve', { onSuccess: () => refresh() })
 
   const create = useCallback(async (data) => createMutation.create(data), [createMutation])
   const update = useCallback(async (id, data) => updateMutation.patch(data, { url: `/inventory/batches/${id}` }), [updateMutation])
   const remove = useCallback(async (id) => deleteMutation.delete(`/inventory/batches/${id}`), [deleteMutation])
-  const consume = useCallback(async (id, quantity, departmentId) =>
-    updateMutation.patch({ quantity: -quantity, department_id: departmentId }, { url: `/inventory/batches/${id}/consume` }),
-    [updateMutation])
+  const adjust = useCallback(async (data) => adjustMutation.create(data), [adjustMutation])
+  const reserve = useCallback(async (data) => reserveMutation.create(data), [reserveMutation])
 
   return {
     batches,
@@ -51,14 +52,15 @@ export function useInventoryBatches(params = {}) {
     create,
     update,
     remove,
-    consume,
+    adjust,
+    reserve,
     creating: createMutation.loading,
     updating: updateMutation.loading,
     deleting: deleteMutation.loading,
+    adjusting: adjustMutation.loading,
   }
 }
 
-// Hospital inventory
 export function useHospitalInventory(hospitalId, params = {}) {
   const {
     data: inventory = [],
@@ -70,15 +72,15 @@ export function useHospitalInventory(hospitalId, params = {}) {
     setPage,
     setPageSize,
     goToPage,
-  } = usePaginatedList(`/hospitals/${hospitalId}/inventory`, {
+  } = usePaginatedList(hospitalId ? `/inventory/hospitals/${hospitalId}` : null, {
     initialParams: params,
     initialPage: params.page || 1,
     initialPageSize: params.page_size || 20,
+    immediate: !!hospitalId,
   })
 
   const getBatches = useCallback(async (medicineId) => {
-    const response = await useApi(`/hospitals/${hospitalId}/inventory/${medicineId}/batches`, { immediate: false }).execute()
-    return response
+    return inventoryService.getHospitalInventory(hospitalId, { medicine_id: medicineId })
   }, [hospitalId])
 
   return {
@@ -95,7 +97,6 @@ export function useHospitalInventory(hospitalId, params = {}) {
   }
 }
 
-// Network inventory
 export function useNetworkInventory(params = {}) {
   const {
     data: inventory = [],
@@ -107,10 +108,10 @@ export function useNetworkInventory(params = {}) {
     setPage,
     setPageSize,
     goToPage,
-  } = usePaginatedList('/inventory/network', {
+  } = usePaginatedList('/inventory', {
     initialParams: params,
     initialPage: params.page || 1,
-    initialPageSize: params.page_size || 50,
+    initialPageSize: params.page_size || 25,
   })
 
   return {
@@ -126,20 +127,13 @@ export function useNetworkInventory(params = {}) {
   }
 }
 
-// Inventory summary
 export function useInventorySummary(hospitalId = null) {
   const endpoint = hospitalId ? `/hospitals/${hospitalId}/inventory-summary` : '/inventory/summary'
-
-  const { data: summary, loading, error, execute: fetchSummary } = useApi(endpoint, {
-    immediate: !!hospitalId || true,
-  })
-
+  const { data: summary, loading, error, execute: fetchSummary } = useApi(endpoint, { immediate: true })
   const refresh = useCallback(() => fetchSummary(), [fetchSummary])
-
   return { summary, loading, error, refresh }
 }
 
-// Stock movements / consumption
 export function useStockMovements(params = {}) {
   const {
     data: movements = [],
@@ -170,28 +164,14 @@ export function useStockMovements(params = {}) {
   }
 }
 
-// Record consumption
 export function useRecordConsumption() {
-  const mutation = useMutation('/inventory/consume')
-
+  const mutation = useMutation('/consumption')
   const consume = useCallback(async (data) => mutation.create(data), [mutation])
-
-  return {
-    consume,
-    loading: mutation.loading,
-    error: mutation.error,
-  }
+  return { consume, loading: mutation.loading, error: mutation.error }
 }
 
-// Transfer inventory between hospitals
 export function useInventoryTransfer() {
-  const mutation = useMutation('/inventory/transfer')
-
+  const mutation = useMutation('/transfers/')
   const transfer = useCallback(async (data) => mutation.create(data), [mutation])
-
-  return {
-    transfer,
-    loading: mutation.loading,
-    error: mutation.error,
-  }
+  return { transfer, loading: mutation.loading, error: mutation.error }
 }

@@ -1,6 +1,20 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import auth, hospitals, medicines, inventory, consumption, forecasting, transfers, expiry, simulation, network_map
+from app.api.v1.endpoints import (
+    ai_assistant,
+    analytics,
+    auth,
+    consumption,
+    expiry,
+    forecasting,
+    hospitals,
+    inventory,
+    medicines,
+    network_map,
+    notifications,
+    simulation,
+    transfers,
+)
 from app.api.v1 import procurement
 
 api_router = APIRouter()
@@ -16,3 +30,6 @@ api_router.include_router(expiry.router, prefix="/expiry", tags=["expiry"])
 api_router.include_router(procurement.router, prefix="/procurement", tags=["procurement"])
 api_router.include_router(simulation.router, prefix="/simulations", tags=["simulations"])
 api_router.include_router(network_map.router, prefix="/network-map", tags=["network-map"])
+api_router.include_router(analytics.router, prefix="/analytics", tags=["analytics"])
+api_router.include_router(ai_assistant.router, prefix="/ai/assistant", tags=["ai-assistant"])
+api_router.include_router(notifications.router, prefix="/notifications", tags=["notifications"])

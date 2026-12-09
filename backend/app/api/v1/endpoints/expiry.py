@@ -10,7 +10,7 @@ Endpoints for:
 - Expiring/expired batches queries
 """
 
-from typing import Optional, List
+from typing import Optional, List, Dict
 from datetime import date
 from uuid import UUID
 from fastapi import APIRouter, Depends, Query, HTTPException, status
@@ -21,6 +21,10 @@ from app.api.v1.deps import (
 )
 from app.schemas.common import PaginationParams, PaginatedResponse, PaginationMeta
 from app.models.user import User, UserRole
+from app.ai.expiry import (
+    ExpiryStatus,
+    BatchRiskAssessment,
+)
 from app.schemas.expiry import (
     ExpiryAnalysisResultResponse,
     BatchExpiryInfoResponse,
@@ -28,6 +32,7 @@ from app.schemas.expiry import (
     RedistributionEligibilityResponse,
     ExpiryRiskReportResponse,
     BatchRiskAssessmentResponse,
+    ExpiryRiskBreakdownResponse,
     FefoConsumptionOrderResponse,
     ExpiringBatchesQuery,
     ExpiringBatchesResponse,
@@ -39,6 +44,7 @@ from app.schemas.expiry import (
     ExpiryStatisticsResponse,
     BatchRiskAssessmentRequest,
 )
+from app.models.inventory import InventoryBatch
 from app.services.expiry_service import ExpiryService
 from app.core.exceptions import NotFoundError
 
@@ -1063,7 +1069,3 @@ def _convert_batch_risk_assessment(assessment: BatchRiskAssessment) -> BatchRisk
         recommended_action=assessment.recommended_action,
         urgency_days=assessment.urgency_days,
     )
-
-
-# Need to import InventoryBatch for permission check
-from app.models.inventory import InventoryBatch

@@ -1,21 +1,16 @@
-import { useState, useEffect } from 'react'
+import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Pill,
   Search,
-  Filter,
-  Plus,
   RefreshCw,
-  Tag,
-  FlaskConical,
-  Eye,
-  Edit,
-  MoreVertical,
+  Snowflake,
+  Shield,
+  Plus,
+  ArrowUpRight,
 } from 'lucide-react'
-import { clsx } from 'clsx'
 import { useMedicines } from '../../hooks'
 import {
-  Card,
   Button,
   Input,
   Select,
@@ -23,265 +18,320 @@ import {
   DataTable,
   EmptyState,
   PageSkeleton,
-  TableSkeleton,
-  StatCard,
-  StatGrid,
   Modal,
-  ConfirmDialog,
 } from '../../components/common'
+import toast from 'react-hot-toast'
 
 export default function MedicineList() {
   const navigate = useNavigate()
-  const [filters, setFilters] = useState({
-    search: '',
-    category: '',
-    atc_level1: '',
-    status: '',
-    page: 1,
-    page_size: 20,
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState('')
+  const [coldChainOnly, setColdChainOnly] = useState(false)
+  const [showCreateModal, setShowCreateModal] = useState(false)
+  const [form, setForm] = useState({
+    generic_name: '',
+    brand_name: '',
+    strength: '',
+    form: 'TABLET',
+    route: 'ORAL',
+    atc_code: '',
+    category: 'ANALGESIC',
+    storage_temp_min: '15',
+    storage_temp_max: '25',
+    cold_chain: false,
+    controlled_schedule: 'NONE',
   })
-  const [categories, setCategories] = useState([])
-  const [atcCodes, setAtcCodes] = useState([])
-  const [loadingOptions, setLoadingOptions] = useState(true)
-  const [selectedMedicine, setSelectedMedicine] = useState(null)
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
 
   const {
     medicines = [],
     pagination,
     loading,
-    error,
     refresh,
-    delete: deleteMedicine,
+    create,
+    creating,
     setPage,
     setPageSize,
-  } = useMedicines(filters)
+  } = useMedicines({ page_size: 50 })
 
-  useEffect(() => {
-    const fetchOptions = async () => {
-      const uniqueCategories = [...new Set(medicines.map(m => m.category).filter(Boolean))]
-      const uniqueAtc = [...new Set(medicines.map(m => m.atc_code?.charAt(0)).filter(Boolean))]
-      setCategories(uniqueCategories)
-      setAtcCodes(uniqueAtc)
-      setLoadingOptions(false)
-    }
-    fetchOptions()
-  }, [medicines])
+  const categories = useMemo(
+    () => [...new Set(medicines.map((m) => m.category).filter(Boolean))],
+    [medicines]
+  )
 
-  const handleFilterChange = (key, value) => {
-    setFilters(prev => ({ ...prev, [key]: value, page: 1 }))
-  }
+  const filteredMedicines = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return medicines.filter((m) => {
+      const matchesQ =
+        !q ||
+        m.generic_name?.toLowerCase().includes(q) ||
+        m.brand_name?.toLowerCase().includes(q) ||
+        m.atc_code?.toLowerCase().includes(q) ||
+        m.category?.toLowerCase().includes(q)
+      const matchesCat = !category || m.category === category
+      const matchesCold = !coldChainOnly || m.cold_chain
+      return matchesQ && matchesCat && matchesCold
+    })
+  }, [medicines, search, category, coldChainOnly])
 
-  const handleSearch = (e) => {
-    handleFilterChange('search', e.target.value)
-  }
+  const coldChainCount = useMemo(
+    () => medicines.filter((m) => m.cold_chain).length,
+    [medicines]
+  )
 
-  const handleDelete = async () => {
-    if (selectedMedicine) {
-      try {
-        await deleteMedicine(selectedMedicine.id)
-        setShowDeleteConfirm(false)
-        setSelectedMedicine(null)
-      } catch (err) {
-        console.error('Failed to delete medicine:', err)
-      }
+  const handleCreate = async (e) => {
+    e.preventDefault()
+    try {
+      await create({
+        generic_name: form.generic_name,
+        brand_name: form.brand_name || undefined,
+        strength: form.strength,
+        form: form.form,
+        route: form.route,
+        atc_code: form.atc_code || undefined,
+        category: form.category,
+        storage_temp_min: parseFloat(form.storage_temp_min),
+        storage_temp_max: parseFloat(form.storage_temp_max),
+        cold_chain: form.cold_chain,
+        controlled_schedule: form.controlled_schedule,
+      })
+      toast.success('Medicine added to WHO ATC catalog')
+      setShowCreateModal(false)
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to add medicine')
     }
   }
 
   const columns = [
-    { key: 'name', header: 'Medicine', sortable: true, render: (v, row) => (
-      <div>
-        <p className="font-medium text-neutral-900 dark:text-white">{v}</p>
-        {row.generic_name && row.generic_name !== v && (
-          <p className="text-sm text-neutral-500 dark:text-neutral-400">Generic: {row.generic_name}</p>
-        )}
-      </div>
-    )},
-    { key: 'category', header: 'Category', sortable: true, render: (v) => (
-      <Badge variant="outline" size="sm">{v || '—'}</Badge>
-    )},
-    { key: 'atc_code', header: 'ATC Code', sortable: true, render: (v) => (
-      <span className="font-mono text-sm">{v || '—'}</span>
-    )},
-    { key: 'unit', header: 'Unit', sortable: true, render: (v) => (
-      <Badge variant="neutral" size="sm">{v || '—'}</Badge>
-    )},
-    { key: 'is_controlled', header: 'Controlled', sortable: true, render: (v) => (
-      <Badge variant={v ? 'warning' : 'success'} size="sm" dot>{v ? 'Yes' : 'No'}</Badge>
-    )},
-    { key: 'requires_cold_chain', header: 'Cold Chain', sortable: true, render: (v) => (
-      <Badge variant={v ? 'info' : 'success'} size="sm" dot>{v ? 'Yes' : 'No'}</Badge>
-    )},
+    {
+      key: 'generic_name',
+      header: 'Generic / Formulation',
+      sortable: true,
+      render: (v, row) => (
+        <div>
+          <div className="font-semibold text-neutral-900 dark:text-neutral-100 flex items-center gap-1.5">
+            {v} <span className="font-mono text-xs text-neutral-500">{row.strength}</span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-neutral-400" />
+          </div>
+          {row.brand_name && (
+            <div className="text-xs text-neutral-500">Brand: {row.brand_name}</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'atc_code',
+      header: 'ATC Code',
+      sortable: true,
+      render: (v) => <span className="font-mono text-xs font-semibold">{v || '—'}</span>,
+    },
+    {
+      key: 'category',
+      header: 'Therapeutic Class',
+      sortable: true,
+      render: (v) => <Badge variant="primary">{v || 'OTHER'}</Badge>,
+    },
+    {
+      key: 'form',
+      header: 'Form / Route',
+      render: (v, row) => (
+        <span className="font-mono text-xs text-neutral-600 dark:text-neutral-300">
+          {v} · {row.route}
+        </span>
+      ),
+    },
+    {
+      key: 'cold_chain',
+      header: 'Storage',
+      render: (v) =>
+        v ? (
+          <Badge variant="medium">
+            <Snowflake className="w-3 h-3" /> 2–8°C COLD
+          </Badge>
+        ) : (
+          <Badge variant="neutral">AMBIENT</Badge>
+        ),
+    },
+    {
+      key: 'controlled_schedule',
+      header: 'Schedule',
+      render: (v) =>
+        v && v !== 'NONE' ? (
+          <Badge variant="high">
+            <Shield className="w-3 h-3" /> {v}
+          </Badge>
+        ) : (
+          <span className="font-mono text-xs text-neutral-400">NONE</span>
+        ),
+    },
   ]
 
-  const handleRowClick = (row) => {
-    navigate(`/medicines/${row.id}`)
-  }
-
-  if (loadingOptions) {
+  if (loading && medicines.length === 0) {
     return <PageSkeleton />
   }
 
-  const hasActiveFilters = Object.values(filters).some(v => v && v !== '')
-
   return (
     <div className="space-y-6">
-      {/* Page header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="card p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-neutral-900 dark:text-white">Medicine Catalog</h1>
-          <p className="text-neutral-500 dark:text-neutral-400 mt-1">
-            Manage medicines with ATC codes and properties
+          <div className="font-mono text-[11px] uppercase tracking-widest text-primary-500 dark:text-success-400">
+            WHO ATC Drug Registry
+          </div>
+          <h1 className="font-display text-2xl font-bold mt-1">Medicine Catalog</h1>
+          <p className="text-sm text-neutral-500 mt-0.5">
+            {medicines.length} formulations · {coldChainCount} cold-chain biologics
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={refresh} leftIcon={<RefreshCw className="w-4 h-4" />}>
-            Refresh
+          <Button variant="outline" size="sm" onClick={() => refresh()} leftIcon={<RefreshCw className="w-3.5 h-3.5" />}>
+            Sync
           </Button>
-          <Button onClick={() => navigate('/medicines/new')} leftIcon={<Plus className="w-4 h-4" />}>
+          <Button size="sm" onClick={() => setShowCreateModal(true)} leftIcon={<Plus className="w-3.5 h-3.5" />}>
             Add Medicine
           </Button>
         </div>
       </div>
 
-      {/* Summary stats */}
-      <StatGrid columns={4}>
-        <StatCard
-          title="Total Medicines"
-          value={pagination.total.toLocaleString()}
-          icon={Pill}
-          iconColor="primary"
-        />
-        <StatCard
-          title="Controlled Substances"
-          value={medicines.filter(m => m.is_controlled).length}
-          icon={Shield}
-          iconColor="warning"
-        />
-        <StatCard
-          title="Cold Chain Required"
-          value={medicines.filter(m => m.requires_cold_chain).length}
-          icon={FlaskConical}
-          iconColor="info"
-        />
-        <StatCard
-          title="Categories"
-          value={categories.length}
-          icon={Tag}
-          iconColor="success"
-        />
-      </StatGrid>
+      <div className="card p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="flex-1">
+          <Input
+            placeholder="Search generic name, brand, or ATC code..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            leftIcon={<Search className="w-4 h-4" />}
+          />
+        </div>
+        <div className="w-full sm:w-52">
+          <Select
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            options={[
+              { value: '', label: 'All therapeutic classes' },
+              ...categories.map((c) => ({ value: c, label: c })),
+            ]}
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => setColdChainOnly((v) => !v)}
+          className={`btn btn-sm ${coldChainOnly ? 'btn-primary' : 'btn-outline'}`}
+        >
+          <Snowflake className="w-3.5 h-3.5" />
+          Cold-Chain Only
+        </button>
+      </div>
 
-      {/* Filters */}
-      <Card>
-        <Card.Content className="pt-0">
-          <div className="flex flex-col lg:flex-row gap-4">
-            <Input
-              placeholder="Search medicines..."
-              value={filters.search}
-              onChange={handleSearch}
-              leftIcon={<Search className="w-4 h-4" />}
-              className="flex-1"
-            />
-            <Select
-              placeholder="All Categories"
-              value={filters.category}
-              onChange={(e) => handleFilterChange('category', e.target.value)}
-              options={categories.map(c => ({ value: c, label: c }))}
-              className="w-full lg:w-40"
-            />
-            <Select
-              placeholder="ATC Level 1"
-              value={filters.atc_level1}
-              onChange={(e) => handleFilterChange('atc_level1', e.target.value)}
-              options={[
-                { value: '', label: 'All' },
-                { value: 'A', label: 'A - Alimentary Tract' },
-                { value: 'B', label: 'B - Blood' },
-                { value: 'C', label: 'C - Cardiovascular' },
-                { value: 'D', label: 'D - Dermatologicals' },
-                { value: 'G', label: 'G - Genito Urinary' },
-                { value: 'H', label: 'H - Systemic Hormonal' },
-                { value: 'J', label: 'J - Antiinfectives' },
-                { value: 'L', label: 'L - Antineoplastic' },
-                { value: 'M', label: 'M - Musculo-skeletal' },
-                { value: 'N', label: 'N - Nervous System' },
-                { value: 'P', label: 'P - Antiparasitic' },
-                { value: 'R', label: 'R - Respiratory' },
-                { value: 'S', label: 'S - Sensory Organs' },
-                { value: 'V', label: 'V - Various' },
-              ]}
-              className="w-full lg:w-48"
-            />
-            <Select
-              placeholder="Status"
-              value={filters.status}
-              onChange={(e) => handleFilterChange('status', e.target.value)}
-              options={[
-                { value: '', label: 'All Status' },
-                { value: 'active', label: 'Active' },
-                { value: 'inactive', label: 'Inactive' },
-              ]}
-              className="w-full lg:w-32"
-            />
-            {hasActiveFilters && (
-              <Button variant="ghost" size="sm" onClick={() => setFilters({ search: '', category: '', atc_level1: '', status: '', page: 1, page_size: 20 })} leftIcon={<Filter className="w-4 h-4" />}>
-                Clear
-              </Button>
-            )}
-          </div>
-        </Card.Content>
-      </Card>
-
-      {/* Medicine table */}
-      <Card>
-        <Card.Content className="pt-0">
-          {loading ? (
-            <TableSkeleton columns={columns.length} rows={5} />
-          ) : medicines.length === 0 ? (
+      <div className="card overflow-hidden">
+        {filteredMedicines.length > 0 ? (
+          <DataTable
+            columns={columns}
+            data={filteredMedicines}
+            loading={loading}
+            pagination={pagination}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            onRowClick={(row) => navigate(`/medicines/${row.id}`)}
+          />
+        ) : (
+          <div className="p-8">
             <EmptyState
-              iconType="medicine"
-              title="No medicines found"
-              description={hasActiveFilters ? 'Try adjusting your filters' : 'Add your first medicine to get started'}
-              action={!hasActiveFilters ? { children: 'Add Medicine', onClick: () => navigate('/medicines/new') } : undefined}
-              size="lg"
+              iconType="medicines"
+              title="No matching medicines"
+              description="Try clearing your filters or add a new medicine."
             />
-          ) : (
-            <DataTable
-              columns={columns}
-              data={medicines}
-              keyField="id"
-              pagination={true}
-              pageSize={filters.page_size}
-              onPageChange={setPage}
-              onPageSizeChange={setPageSize}
-              sortable={true}
-              searchable={false}
-              onRowClick={handleRowClick}
-              striped={true}
-              hoverable={true}
-              emptyMessage="No medicines match your criteria"
-              rowActions={medicines.map(row => [
-                { label: 'View', icon: Eye, onClick: (row) => navigate(`/medicines/${row.id}`), variant: 'outline' },
-                { label: 'Edit', icon: Edit, onClick: (row) => navigate(`/medicines/${row.id}/edit`), variant: 'outline' },
-                { label: 'Delete', icon: MoreVertical, onClick: (row) => { setSelectedMedicine(row); setShowDeleteConfirm(true); }, variant: 'danger' },
-              ])}
-            />
-          )}
-        </Card.Content>
-      </Card>
+          </div>
+        )}
+      </div>
 
-      {/* Delete Confirm Dialog */}
-      <ConfirmDialog
-        isOpen={showDeleteConfirm}
-        onClose={() => { setShowDeleteConfirm(false); setSelectedMedicine(null); }}
-        onConfirm={handleDelete}
-        loading={false}
-        title="Delete Medicine"
-        message={`Are you sure you want to delete "${selectedMedicine?.name}"? This action cannot be undone.`}
-        confirmText="Delete"
-        variant="danger"
-      />
+      <Modal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        title="Add Medicine to Catalog"
+        size="md"
+      >
+        <form onSubmit={handleCreate} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Generic Name"
+              required
+              value={form.generic_name}
+              onChange={(e) => setForm({ ...form, generic_name: e.target.value })}
+              placeholder="Amoxicillin"
+            />
+            <Input
+              label="Brand Name"
+              value={form.brand_name}
+              onChange={(e) => setForm({ ...form, brand_name: e.target.value })}
+              placeholder="Amoxil"
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <Input
+              label="Strength"
+              required
+              value={form.strength}
+              onChange={(e) => setForm({ ...form, strength: e.target.value })}
+              placeholder="500mg"
+            />
+            <Select
+              label="Form"
+              value={form.form}
+              onChange={(e) => setForm({ ...form, form: e.target.value })}
+              options={[
+                { value: 'TABLET', label: 'Tablet' },
+                { value: 'CAPSULE', label: 'Capsule' },
+                { value: 'INJECTION', label: 'Injection' },
+                { value: 'SYRUP', label: 'Syrup' },
+                { value: 'INHALER', label: 'Inhaler' },
+                { value: 'IV_FLUID', label: 'IV Fluid' },
+              ]}
+            />
+            <Select
+              label="Route"
+              value={form.route}
+              onChange={(e) => setForm({ ...form, route: e.target.value })}
+              options={[
+                { value: 'ORAL', label: 'Oral' },
+                { value: 'IV', label: 'IV' },
+                { value: 'IM', label: 'IM' },
+                { value: 'SC', label: 'Subcutaneous' },
+                { value: 'INHALATION', label: 'Inhalation' },
+              ]}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="WHO ATC Code"
+              value={form.atc_code}
+              onChange={(e) => setForm({ ...form, atc_code: e.target.value })}
+              placeholder="J01CA04"
+            />
+            <Input
+              label="Category"
+              required
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              placeholder="ANTIBIOTIC"
+            />
+          </div>
+          <label className="flex items-center gap-2 cursor-pointer pt-1">
+            <input
+              type="checkbox"
+              checked={form.cold_chain}
+              onChange={(e) => setForm({ ...form, cold_chain: e.target.checked })}
+              className="w-4 h-4 accent-primary-500"
+            />
+            <span className="text-sm">Requires Cold-Chain Storage (2°C – 8°C)</span>
+          </label>
+          <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-neutral-800">
+            <Button type="button" variant="outline" onClick={() => setShowCreateModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={creating}>
+              {creating ? 'Saving...' : 'Save Medicine'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

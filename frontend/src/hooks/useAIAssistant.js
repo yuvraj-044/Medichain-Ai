@@ -1,87 +1,86 @@
-import { useState, useCallback } from 'react'
-import { useMutation, useApi } from './useApi'
+import { useState, useCallback, useEffect } from 'react'
+import { aiAssistantService } from '../services/aiAssistantService'
 
-// Ask AI assistant
-export function useAIAssistant(options = {}) {
+export function useAIAssistant() {
   const [history, setHistory] = useState([])
   const [suggestedQuestions, setSuggestedQuestions] = useState([])
+  const [status, setStatus] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
 
-  const mutation = useMutation('/ai/assistant/ask', {
-    onSuccess: (response) => {
-      setHistory(prev => [...prev, {
-        question: response.question,
-        answer: response.answer,
-        timestamp: new Date().toISOString(),
-        sources: response.sources,
-        confidence: response.confidence,
-        method: response.method,
-      }])
-    },
-  })
+  useEffect(() => {
+    aiAssistantService.getStatus().then(setStatus).catch(() => {})
+    aiAssistantService.getSuggestions().then((s) => {
+      if (Array.isArray(s)) setSuggestedQuestions(s)
+    }).catch(() => {})
+  }, [])
 
-  const ask = useCallback(async (question) => {
-    const response = await mutation.create({ question })
-    return response
-  }, [mutation])
+  const ask = useCallback(async (question, hospitalId = null, medicineId = null) => {
+    setLoading(true)
+    setError(null)
+    try {
+      const response = await aiAssistantService.ask(question, hospitalId, medicineId)
+      setHistory((prev) => [
+        ...prev,
+        {
+          question,
+          answer: response.answer,
+          timestamp: response.timestamp || new Date().toISOString(),
+          sources: response.sources || [],
+          confidence: response.confidence,
+          method: response.method,
+          provider: response.provider,
+          suggestions: response.suggestions || [],
+        },
+      ])
+      return response
+    } catch (err) {
+      setError(err)
+      throw err
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   const getSuggestions = useCallback(async () => {
-    const { data } = await useApi('/ai/assistant/suggestions', { immediate: false }).execute()
-    if (data) setSuggestedQuestions(data)
+    const data = await aiAssistantService.getSuggestions()
+    if (Array.isArray(data)) setSuggestedQuestions(data)
     return data
   }, [])
 
-  const getShortageSummary = useCallback(async () => {
-    return useApi('/ai/assistant/shortage-summary', { immediate: false }).execute()
+  const getQuickSummary = useCallback(async (kind) => {
+    setLoading(true)
+    try {
+      if (kind === 'stockout_risk') return await aiAssistantService.getShortageSummary()
+      if (kind === 'expiry_risk') return await aiAssistantService.getExpirySummary()
+      if (kind === 'transfer_recommendations') return await aiAssistantService.getTransferRecommendations()
+      if (kind === 'procurement_plan') return await aiAssistantService.getProcurementRecommendations()
+      return await aiAssistantService.ask(kind)
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
-  const getExpirySummary = useCallback(async () => {
-    return useApi('/ai/assistant/expiry-summary', { immediate: false }).execute()
-  }, [])
-
-  const getTransferRecommendations = useCallback(async () => {
-    return useApi('/ai/assistant/transfer-recommendations', { immediate: false }).execute()
-  }, [])
-
-  const getProcurementRecommendations = useCallback(async () => {
-    return useApi('/ai/assistant/procurement-recommendations', { immediate: false }).execute()
-  }, [])
-
-  const clearHistory = useCallback(() => {
-    setHistory([])
-  }, [])
+  const clearHistory = useCallback(() => setHistory([]), [])
 
   return {
     history,
     suggestedQuestions,
-    loading: mutation.loading,
-    error: mutation.error,
+    status,
+    loading,
+    error,
     ask,
+    sendMessage: ask,
+    getQuickSummary,
     getSuggestions,
-    getShortageSummary,
-    getExpirySummary,
-    getTransferRecommendations,
-    getProcurementRecommendations,
+    getShortageSummary: () => aiAssistantService.getShortageSummary(),
+    getExpirySummary: () => aiAssistantService.getExpirySummary(),
+    getTransferRecommendations: () => aiAssistantService.getTransferRecommendations(),
+    getProcurementRecommendations: () => aiAssistantService.getProcurementRecommendations(),
     clearHistory,
   }
 }
 
-// Quick actions for AI assistant
 export function useAIQuickActions() {
-  const shortageMutation = useMutation('/ai/assistant/shortage-summary')
-  const expiryMutation = useMutation('/ai/assistant/expiry-summary')
-  const transferMutation = useMutation('/ai/assistant/transfer-recommendations')
-  const procurementMutation = useMutation('/ai/assistant/procurement-recommendations')
-
-  const getShortageSummary = useCallback(async () => shortageMutation.create({}), [shortageMutation])
-  const getExpirySummary = useCallback(async () => expiryMutation.create({}), [expiryMutation])
-  const getTransferRecommendations = useCallback(async () => transferMutation.create({}), [transferMutation])
-  const getProcurementRecommendations = useCallback(async () => procurementMutation.create({}), [procurementMutation])
-
-  return {
-    getShortageSummary,
-    getExpirySummary,
-    getTransferRecommendations,
-    getProcurementRecommendations,
-    loading: shortageMutation.loading || expiryMutation.loading || transferMutation.loading || procurementMutation.loading,
-  }
+  return useAIAssistant()
 }

@@ -1,36 +1,36 @@
 import { api } from './api'
 
 export const aiAssistantService = {
-  // Ask question
-  async ask(question) {
-    const response = await api.post('/ai/assistant/ask', { question })
-    return response.data.data
+  async getStatus() {
+    const response = await api.get('/ai/assistant/status')
+    return response.data
   },
-
-  // Suggestions
-  async getSuggestions() {
-    const response = await api.get('/ai/assistant/suggestions')
-    return response.data.data
+  async ask(question, hospitalId = null, medicineId = null) {
+    const response = await api.post('/ai/assistant/ask', {
+      question,
+      hospital_id: hospitalId || undefined,
+      medicine_id: medicineId || undefined,
+    })
+    return response.data
   },
-
-  // Quick summaries
-  async getShortageSummary() {
-    const response = await api.post('/ai/assistant/shortage-summary', {})
-    return response.data.data
+  async getSuggestions(params = {}) {
+    const response = await api.get('/ai/assistant/suggestions', { params })
+    return response.data?.data ?? response.data
   },
-
-  async getExpirySummary() {
-    const response = await api.post('/ai/assistant/expiry-summary', {})
-    return response.data.data
+  async getShortageSummary(hospitalId = null) {
+    const response = await api.post('/ai/assistant/shortage-summary', { hospital_id: hospitalId || undefined })
+    return response.data
   },
-
+  async getExpirySummary(hospitalId = null) {
+    const response = await api.post('/ai/assistant/expiry-summary', { hospital_id: hospitalId || undefined })
+    return response.data
+  },
   async getTransferRecommendations() {
     const response = await api.post('/ai/assistant/transfer-recommendations', {})
-    return response.data.data
+    return response.data
   },
-
   async getProcurementRecommendations() {
     const response = await api.post('/ai/assistant/procurement-recommendations', {})
-    return response.data.data
+    return response.data
   },
 }

@@ -9,11 +9,19 @@ from typing import Optional, List
 from datetime import date
 from uuid import UUID
 from fastapi import APIRouter, Depends, Query, HTTPException, status
+from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.api.v1.deps import (
     get_db, get_current_user, require_permission,
 )
+from app.core.exceptions import (
+    NotFoundError, ValidationError, InsufficientStockError, ConflictError,
+)
+from app.models.inventory import InventoryBatch
+from app.models.hospital import Hospital
+from app.models.medicine import Medicine
 from app.schemas.common import PaginationParams, PaginationMeta
 from app.services.inventory_service import InventoryService
 from app.schemas.inventory import (
@@ -108,6 +116,129 @@ async def get_hospital_inventory(
     )
 
     return HospitalInventoryResponse(data=items, meta=meta)
+
+
+# =========================================================================
+# Batch Listing & Summary
+# =========================================================================
+
+@router.get(
+    "/batches",
+    summary="List inventory batches",
+    description="Paginated list of inventory batches across the network with hospital and medicine metadata",
+)
+async def list_batches(
+    hospital_id: Optional[UUID] = Query(None),
+    medicine_id: Optional[UUID] = Query(None),
+    search: Optional[str] = Query(None),
+    expiring_days: Optional[int] = Query(None, ge=1, le=365),
+    page: int = Query(1, ge=1),
+    size: int = Query(20, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("inventory:read")),
+):
+    from datetime import timedelta
+
+    query = (
+        select(InventoryBatch)
+        .join(Hospital, InventoryBatch.hospital_id == Hospital.id)
+        .join(Medicine, InventoryBatch.medicine_id == Medicine.id)
+        .where(InventoryBatch.deleted_at.is_(None))
+        .options(selectinload(InventoryBatch.hospital), selectinload(InventoryBatch.medicine))
+    )
+
+    if hospital_id:
+        query = query.where(InventoryBatch.hospital_id == hospital_id)
+    if medicine_id:
+        query = query.where(InventoryBatch.medicine_id == medicine_id)
+    if search:
+        query = query.where(
+            or_(
+                InventoryBatch.batch_number.ilike(f"%{search}%"),
+                Medicine.generic_name.ilike(f"%{search}%"),
+                Hospital.name.ilike(f"%{search}%"),
+            )
+        )
+    if expiring_days is not None:
+        cutoff = date.today() + timedelta(days=expiring_days)
+        query = query.where(InventoryBatch.expiry_date <= cutoff)
+
+    count_query = select(func.count()).select_from(query.subquery())
+    total = await db.scalar(count_query) or 0
+
+    query = query.order_by(InventoryBatch.expiry_date.asc()).offset((page - 1) * size).limit(size)
+    result = await db.execute(query)
+    batches = result.scalars().all()
+
+    today = date.today()
+    items = []
+    for b in batches:
+        days_left = (b.expiry_date - today).days
+        avail = max(0, (b.quantity_on_hand or 0) - (b.quantity_reserved or 0))
+        items.append({
+            "id": str(b.id),
+            "batch_number": b.batch_number,
+            "hospital_id": str(b.hospital_id),
+            "hospital_name": b.hospital.name if b.hospital else "Unknown",
+            "medicine_id": str(b.medicine_id),
+            "medicine_name": f"{b.medicine.generic_name} {b.medicine.strength}" if b.medicine else "Unknown",
+            "quantity_on_hand": b.quantity_on_hand,
+            "quantity_reserved": b.quantity_reserved,
+            "available_quantity": avail,
+            "expiry_date": b.expiry_date.isoformat(),
+            "days_to_expiry": days_left,
+            "manufacture_date": b.manufacture_date.isoformat() if b.manufacture_date else None,
+            "unit_cost": float(b.unit_cost) if b.unit_cost is not None else 0.0,
+            "storage_location": b.storage_location,
+            "is_recalled": getattr(b, "is_recalled", False),
+            "is_quarantined": getattr(b, "is_quarantined", False),
+        })
+
+    return {
+        "data": items,
+        "meta": {
+            "page": page,
+            "size": size,
+            "total": total,
+            "pages": (total + size - 1) // size if total > 0 else 0,
+        },
+    }
+
+
+@router.get(
+    "/summary",
+    summary="Network inventory summary KPIs",
+)
+async def get_inventory_summary_kpis(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("inventory:read")),
+):
+    from datetime import timedelta
+
+    result = await db.execute(
+        select(InventoryBatch).where(InventoryBatch.deleted_at.is_(None))
+    )
+    batches = result.scalars().all()
+    today = date.today()
+    cutoff_30 = today + timedelta(days=30)
+
+    total_batches = len(batches)
+    total_units = sum(b.quantity_on_hand or 0 for b in batches)
+    total_reserved = sum(b.quantity_reserved or 0 for b in batches)
+    total_available = max(0, total_units - total_reserved)
+    total_value = sum((b.quantity_on_hand or 0) * float(b.unit_cost or 0) for b in batches)
+    expiring_30 = sum(1 for b in batches if b.expiry_date <= cutoff_30)
+    expired = sum(1 for b in batches if b.expiry_date < today)
+
+    return {
+        "total_batches": total_batches,
+        "total_units": total_units,
+        "total_available": total_available,
+        "total_reserved": total_reserved,
+        "total_value": round(total_value, 2),
+        "expiring_30_days": expiring_30,
+        "expired_batches": expired,
+    }
 
 
 # =========================================================================
