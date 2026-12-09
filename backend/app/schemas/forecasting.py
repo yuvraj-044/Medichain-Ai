@@ -1,7 +1,7 @@
 """
 Forecasting and Stockout Prediction Schemas.
 """
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from datetime import date, datetime
 from uuid import UUID
 from pydantic import BaseModel, Field, field_validator

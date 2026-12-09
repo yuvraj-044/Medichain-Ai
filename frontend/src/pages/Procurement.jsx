@@ -101,12 +101,12 @@ export default function Procurement() {
     <div className="space-y-6">
       <div className="card p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <div className="font-mono text-[11px] uppercase tracking-widest text-primary-500 dark:text-success-400">
-            EOQ & Reorder Point Intelligence
+          <div className="font-mono text-[11px] uppercase tracking-widest text-primary-500">
+            Purchasing &amp; Supplier Planning
           </div>
-          <h1 className="font-display text-2xl font-bold mt-1">Intelligent Procurement Planning</h1>
+          <h1 className="font-display text-2xl font-bold mt-1">Recommended Medicine Purchase</h1>
           <p className="text-sm text-neutral-500 mt-0.5">
-            {recommendations.length} AI recommendations · Est. total ${Math.round(totalEstimatedCost || 0).toLocaleString()}
+            {recommendations.length} suggested purchases · Est. total ${Math.round(totalEstimatedCost || 0).toLocaleString()} (compare buying vs. hospital transfer)
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -239,7 +239,11 @@ export default function Procurement() {
                           <div className="inline-flex gap-1.5">
                             <Button
                               size="sm"
-                              onClick={() => approveOrder(o.id).then(() => toast.success('PO Approved')).catch((e) => toast.error(e.response?.data?.detail || 'Failed'))}
+                              onClick={() => {
+                                if (window.confirm(`Approve purchase order for ${o.quantity} units of ${o.medicine_name}?`)) {
+                                  approveOrder(o.id).then(() => toast.success('Purchase order approved')).catch((e) => toast.error(e.response?.data?.detail || 'Failed'))
+                                }
+                              }}
                               leftIcon={<CheckCircle className="w-3 h-3" />}
                             >
                               Approve
@@ -247,7 +251,11 @@ export default function Procurement() {
                             <Button
                               size="sm"
                               variant="outline-danger"
-                              onClick={() => cancelOrder(o.id).then(() => toast.success('PO Cancelled')).catch((e) => toast.error(e.response?.data?.detail || 'Failed'))}
+                              onClick={() => {
+                                if (window.confirm(`Cancel purchase order for ${o.medicine_name}?`)) {
+                                  cancelOrder(o.id).then(() => toast.success('Purchase order cancelled')).catch((e) => toast.error(e.response?.data?.detail || 'Failed'))
+                                }
+                              }}
                               leftIcon={<XCircle className="w-3 h-3" />}
                             >
                               Cancel

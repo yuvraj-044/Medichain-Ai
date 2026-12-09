@@ -2,12 +2,12 @@
 Forecasting and Stockout Prediction API Endpoints.
 """
 from typing import List, Optional
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.deps import get_db, get_current_user, require_role
+from app.api.v1.deps import get_db, get_current_user, require_role, enforce_hospital_access
 from app.models.user import UserRole
 from app.services.forecasting_service import ForecastingService
 from app.schemas.forecasting import (
@@ -35,6 +35,23 @@ router = APIRouter(prefix="/forecasting", tags=["Forecasting"])
 def get_forecasting_service(db: AsyncSession = Depends(get_db)) -> ForecastingService:
     """Get forecasting service instance."""
     return ForecastingService(db)
+
+
+def _build_forecast_points(fc) -> list[dict]:
+    dates = getattr(fc, "dates", None) or []
+    preds = getattr(fc, "predictions", None) or []
+    lows = getattr(fc, "lower_bound", None) or []
+    highs = getattr(fc, "upper_bound", None) or []
+    today = date.today()
+    return [
+        {
+            "forecast_date": dates[i] if i < len(dates) else (today + timedelta(days=i + 1)),
+            "predicted_demand": preds[i],
+            "lower_bound": lows[i] if i < len(lows) else None,
+            "upper_bound": highs[i] if i < len(highs) else None,
+        }
+        for i in range(len(preds))
+    ]
 
 
 # =========================================================================
@@ -84,15 +101,7 @@ async def generate_forecast(
             generated_at=datetime.utcnow(),
             mae=forecast.mae,
             confidence=forecast.confidence,
-            forecast=[
-                {
-                    "forecast_date": forecast.dates[i] if i < len(forecast.dates) else None,
-                    "predicted_demand": forecast.predictions[i],
-                    "lower_bound": forecast.lower_bound[i] if forecast.lower_bound and i < len(forecast.lower_bound) else None,
-                    "upper_bound": forecast.upper_bound[i] if forecast.upper_bound and i < len(forecast.upper_bound) else None,
-                }
-                for i in range(len(forecast.predictions))
-            ]
+            forecast=_build_forecast_points(forecast)
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -152,15 +161,7 @@ async def generate_batch_forecast(
                 generated_at=datetime.utcnow(),
                 mae=forecast.mae,
                 confidence=forecast.confidence,
-                forecast=[
-                    {
-                        "forecast_date": forecast.dates[i] if i < len(forecast.dates) else None,
-                        "predicted_demand": forecast.predictions[i],
-                        "lower_bound": forecast.lower_bound[i] if forecast.lower_bound and i < len(forecast.lower_bound) else None,
-                        "upper_bound": forecast.upper_bound[i] if forecast.upper_bound and i < len(forecast.upper_bound) else None,
-                    }
-                    for i in range(len(forecast.predictions))
-                ]
+                forecast=_build_forecast_points(forecast)
             ))
 
         return ForecastListResponse(
@@ -206,6 +207,7 @@ async def get_forecast(
         ForecastResponse
     """
     try:
+        enforce_hospital_access(current_user, hospital_id)
         forecast, _ = await forecasting_service.generate_forecast(
             hospital_id=hospital_id,
             medicine_id=medicine_id,
@@ -226,15 +228,7 @@ async def get_forecast(
             generated_at=datetime.utcnow(),
             mae=forecast.mae,
             confidence=forecast.confidence,
-            forecast=[
-                {
-                    "forecast_date": forecast.dates[i] if i < len(forecast.dates) else None,
-                    "predicted_demand": forecast.predictions[i],
-                    "lower_bound": forecast.lower_bound[i] if forecast.lower_bound and i < len(forecast.lower_bound) else None,
-                    "upper_bound": forecast.upper_bound[i] if forecast.upper_bound and i < len(forecast.upper_bound) else None,
-                }
-                for i in range(len(forecast.predictions))
-            ]
+            forecast=_build_forecast_points(forecast)
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -319,6 +313,7 @@ async def list_forecasts(
     current_user = Depends(get_current_user),
     forecasting_service: ForecastingService = Depends(get_forecasting_service),
 ):
+    enforce_hospital_access(current_user, hospital_id)
     try:
         if medicine_id is not None:
             forecast, _ = await forecasting_service.generate_forecast(
@@ -354,15 +349,7 @@ async def list_forecasts(
             generated_at=datetime.utcnow(),
             mae=fc.mae,
             confidence=fc.confidence,
-            forecast=[
-                {
-                    "forecast_date": fc.dates[i],
-                    "predicted_demand": fc.predictions[i],
-                    "lower_bound": fc.lower_bound[i] if fc.lower_bound and i < len(fc.lower_bound) else None,
-                    "upper_bound": fc.upper_bound[i] if fc.upper_bound and i < len(fc.upper_bound) else None,
-                }
-                for i in range(len(fc.predictions))
-            ],
+            forecast=_build_forecast_points(fc),
         )
 
     items = [_to_response(mid, fc) for mid, fc in forecasts]
@@ -398,6 +385,7 @@ async def get_forecast_by_id(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="forecast_id must be '{hospital_id}:{medicine_id}'",
         )
+    enforce_hospital_access(current_user, hospital_id)
     try:
         forecast, _ = await forecasting_service.generate_forecast(
             hospital_id=hospital_id,
@@ -422,15 +410,7 @@ async def get_forecast_by_id(
         generated_at=datetime.utcnow(),
         mae=forecast.mae,
         confidence=forecast.confidence,
-        forecast=[
-            {
-                "forecast_date": forecast.dates[i],
-                "predicted_demand": forecast.predictions[i],
-                "lower_bound": forecast.lower_bound[i] if forecast.lower_bound and i < len(forecast.lower_bound) else None,
-                "upper_bound": forecast.upper_bound[i] if forecast.upper_bound and i < len(forecast.upper_bound) else None,
-            }
-            for i in range(len(forecast.predictions))
-        ],
+        forecast=_build_forecast_points(forecast),
     )
 
 
@@ -450,6 +430,7 @@ async def list_stockout_risks(
     current_user = Depends(get_current_user),
     forecasting_service: ForecastingService = Depends(get_forecasting_service),
 ):
+    enforce_hospital_access(current_user, hospital_id)
     try:
         assessments = await forecasting_service.assess_all_stockout_risks(
             hospital_id=hospital_id, horizon_days=horizon_days, model=model, risk_threshold=risk_threshold

@@ -11,6 +11,7 @@ application data. Features:
 from app.ai.assistant.adapter import (
     AnthropicAdapter,
     GeminiAdapter,
+    GroqAdapter,
     LLMAdapter,
     OpenAIAdapter,
     RuleBasedAdapter,
@@ -20,6 +21,7 @@ from app.ai.assistant.service import AssistantService
 
 __all__ = [
     "LLMAdapter",
+    "GroqAdapter",
     "OpenAIAdapter",
     "AnthropicAdapter",
     "GeminiAdapter",

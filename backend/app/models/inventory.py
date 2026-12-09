@@ -25,14 +25,17 @@ if TYPE_CHECKING:
 class MovementType(str, enum.Enum):
     RECEIPT = "RECEIPT"
     ISSUE = "ISSUE"
+    CONSUMPTION = "CONSUMPTION"
     TRANSFER_OUT = "TRANSFER_OUT"
     TRANSFER_IN = "TRANSFER_IN"
     ADJUSTMENT_IN = "ADJUSTMENT_IN"
     ADJUSTMENT_OUT = "ADJUSTMENT_OUT"
     DISPOSAL = "DISPOSAL"
+    EXPIRY = "EXPIRY"
     RETURN = "RETURN"
     RESERVATION = "RESERVATION"
     RESERVATION_RELEASE = "RESERVATION_RELEASE"
+    RELEASE = "RELEASE"
 
 
 class ReferenceType(str, enum.Enum):
@@ -41,6 +44,7 @@ class ReferenceType(str, enum.Enum):
     CONSUMPTION = "CONSUMPTION"
     MANUAL = "MANUAL"
     SIMULATION = "SIMULATION"
+    INITIAL = "INITIAL"
 
 
 class InventoryBatch(BaseModel):
@@ -78,12 +82,12 @@ class InventoryBatch(BaseModel):
     hospital: Mapped["Hospital"] = relationship("Hospital", back_populates="inventory_batches", lazy="selectin")
     medicine: Mapped["Medicine"] = relationship("Medicine", back_populates="inventory_batches", lazy="selectin")
     supplier: Mapped[Optional["Supplier"]] = relationship("Supplier", back_populates="inventory_batches", lazy="selectin")
-    consumptions: Mapped[List["Consumption"]] = relationship("Consumption", back_populates="batch", lazy="selectin")
-    stock_movements: Mapped[List["StockMovement"]] = relationship("StockMovement", back_populates="batch", lazy="selectin")
-    reservations: Mapped[List["Reservation"]] = relationship("Reservation", back_populates="batch", lazy="selectin")
-    transfer_items: Mapped[List["TransferItem"]] = relationship("TransferItem", back_populates="batch", lazy="selectin")
-    sim_inventory: Mapped[List["SimInventory"]] = relationship("SimInventory", back_populates="batch", lazy="selectin")
-    alerts: Mapped[List["Alert"]] = relationship("Alert", back_populates="batch", lazy="selectin")
+    consumptions: Mapped[List["Consumption"]] = relationship("Consumption", back_populates="batch", lazy="select")
+    stock_movements: Mapped[List["StockMovement"]] = relationship("StockMovement", back_populates="batch", lazy="select")
+    reservations: Mapped[List["Reservation"]] = relationship("Reservation", back_populates="batch", lazy="select")
+    transfer_items: Mapped[List["TransferItem"]] = relationship("TransferItem", back_populates="batch", lazy="select")
+    sim_inventory: Mapped[List["SimInventory"]] = relationship("SimInventory", back_populates="batch", lazy="select")
+    alerts: Mapped[List["Alert"]] = relationship("Alert", back_populates="batch", lazy="select")
 
     __table_args__ = (
         CheckConstraint("quantity_on_hand >= 0", name="ck_quantity_on_hand_nonneg"),
@@ -175,6 +179,8 @@ class StockMovement(BaseModel):
         index=True,
     )
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    quantity_before: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    quantity_after: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     movement_type: Mapped[MovementType] = mapped_column(
         SQLEnum(MovementType),
         nullable=False,
@@ -194,6 +200,7 @@ class StockMovement(BaseModel):
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
+    reason: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     # Relationships

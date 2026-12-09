@@ -1,500 +1,473 @@
-# MediChain AI - Database Schema
+# MediChain AI — Database Design & Schema Specification (Supabase PostgreSQL)
 
-## Overview
-PostgreSQL database with SQLAlchemy 2.0 async ORM. All tables use UUID primary keys. Soft deletes via `deleted_at` timestamp. Audit timestamps on all tables (`created_at`, `updated_at`).
+## 1. Overview
 
-## Entity Relationship Diagram
+MediChain AI uses **Supabase PostgreSQL 15/16+** as its single primary relational database.
+
+### Design Principles
+- **Supabase Auth Identity Integration**: Domain users in `public.users` link 1:1 (`ON DELETE CASCADE`) to Supabase `auth.users(id)`. Passwords live exclusively in `auth.users`.
+- **Single Authoritative Migrations**: **Alembic** (`backend/alembic/`) manages all schema DDL, constraints, indexes, SQL helper functions, and PostgreSQL RLS policies.
+- **UUID Primary Keys**: All tables use `UUID` (`gen_random_uuid()` via `pgcrypto` / built-in PostgreSQL 15+ `gen_random_uuid()`).
+- **Timezone-Aware Timestamps**: All temporal metadata uses `TIMESTAMPTZ` in UTC (`NOW()`).
+- **PostgreSQL RLS Enabled Everywhere**: Every `public` table enables Row Level Security (see `docs/RLS_POLICIES.md`).
+- **Batch-Level Concurrency Integrity**: Stock deductions, reservations, and inter-hospital transfer allocations run inside explicit PostgreSQL transactions using `SELECT ... FOR UPDATE` row-level locking ordered consistently (`ORDER BY expiry_date ASC, id ASC`).
+- **Simulation Isolation**: `simulations` and `sim_inventory` are strictly isolated from production `inventory_batches`.
+
+---
+
+## 2. Database Connection Strategy
+
+| Connection Target | Env Var | Mode | Used By |
+|-------------------|---------|------|---------|
+| **Pooled / Session Runtime URL** | `DATABASE_URL` | `postgresql+asyncpg://` via Supavisor (`:6543` transaction or `:5432` session) | FastAPI async SQLAlchemy engine (`pool_size`, `max_overflow`, `pool_pre_ping=True`, SSL required) |
+| **Direct Migration URL** | `DIRECT_DATABASE_URL` | `postgresql+asyncpg://` direct host `:5432` | Alembic (`alembic upgrade head`), DDL, triggers, RLS setup |
+
+> See `docs/SUPABASE.md` for Supavisor `statement_cache_size=0` requirements when using transaction mode.
+
+---
+
+## 3. Entity Relationship Overview
 
 ```
-┌─────────────┐       ┌──────────────────┐       ┌─────────────┐
-│   users     │       │    hospitals     │       │  medicines  │
-├─────────────┤       ├──────────────────┤       ├─────────────┤
-│ id (PK)     │       │ id (PK)          │       │ id (PK)     │
-│ email       │       │ name             │       │ generic_name│
-│ password_hash│      │ hospital_type    │       │ brand_name  │
-│ full_name   │       │ address          │       │ strength    │
-│ role        │       │ latitude         │       │ form        │
-│ hospital_id │───────│ longitude        │       │ route       │
-│ is_active   │       │ contact_phone    │       │ atc_code    │
-│ created_at  │       │ contact_email    │       │ category    │
-│ updated_at  │       │ bed_capacity     │       │ storage_temp_min│
-│ deleted_at  │       │ departments      │       │ storage_temp_max│
-└─────────────┘       │ is_active        │       │ humidity_range│
-        │             │ created_at       │       │ light_sensitive│
-        │             │ updated_at       │       │ cold_chain    │
-        │             │ deleted_at       │       │ controlled_schedule│
-        │             └────────┬─────────┘       │ is_active     │
-        │                      │                 │ created_at    │
-        │                      │                 │ updated_at    │
-        │                      │                 │ deleted_at    │
-        │                      │                 └──────┬────────┘
-        │                      │                        │
-        │         ┌────────────┼────────────┐           │
-        │         │            │            │           │
-        ▼         ▼            ▼            ▼           ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                      inventory_batches                          │
-├─────────────────────────────────────────────────────────────────┤
-│ id (PK)          │ hospital_id (FK) │ medicine_id (FK)        │
-│ batch_number     │ expiry_date      │ manufacture_date        │
-│ quantity_on_hand │ quantity_reserved│ unit_cost               │
-│ storage_location │ supplier_id      │ received_date           │
-│ is_active        │ created_at       │ updated_at              │
-│ deleted_at       └──────────────────┴─────────────────────────┘
-                              │
-                              │
-        ┌─────────────────────┼─────────────────────┐
-        │                     │                     │
-        ▼                     ▼                     ▼
-┌───────────────┐   ┌─────────────────┐   ┌─────────────────┐
-│  consumption  │   │  stock_movements│   │   reservations  │
-├───────────────┤   ├─────────────────┤   ├─────────────────┤
-│ id (PK)       │   │ id (PK)         │   │ id (PK)         │
-│ hospital_id   │   │ hospital_id     │   │ hospital_id     │
-│ medicine_id   │   │ medicine_id     │   │ medicine_id     │
-│ batch_id (FK) │   │ batch_id (FK)   │   │ batch_id (FK)   │
-│ quantity      │   │ quantity        │   │ quantity        │
-│ consumption_dt│   │ movement_type   │   │ reason          │
-│ department    │   │ reference_type  │   │ expires_at      │
-│ created_at    │   │ reference_id    │   │ created_at      │
-└───────────────┘   │ performed_by    │   │ released_at     │
-                    │ notes           │   └─────────────────┘
-                    │ created_at      │
-                    └─────────────────┘
-                              │
-                              │
-        ┌─────────────────────┼─────────────────────┐
-        │                     │                     │
-        ▼                     ▼                     ▼
-┌───────────────┐   ┌─────────────────┐   ┌─────────────────┐
-│   transfers   │   │ transfer_items  │   │  procurement    │
-├───────────────┤   ├─────────────────┤   ├─────────────────┤
-│ id (PK)       │   │ id (PK)         │   │ id (PK)         │
-│ proposal_id   │   │ transfer_id     │   │ hospital_id     │
-│ from_hospital │   │ medicine_id     │   │ medicine_id     │
-│ to_hospital   │   │ batch_id        │   │ suggested_qty   │
-│ status        │   │ proposed_qty    │   │ approved_qty    │
-│ priority      │   │ dispatched_qty  │   │ supplier_id     │
-│ requested_by  │   │ received_qty    │   │ expected_date   │
-│ approved_by   │   │ notes           │   │ status          │
-│ dispatched_by │   └─────────────────┘   │ notes           │
-│ received_by   │                         │ created_at      │
-│ requested_at  │                         │ updated_at      │
-│ approved_at   │                         └─────────────────┘
-│ dispatched_at │
-│ received_at   │
-│ transport_time│
-│ notes         │
-│ created_at    │
-│ updated_at    │
-└───────────────┘
-                              │
-                              │
-        ┌─────────────────────┼─────────────────────┐
-        │                     │                     │
-        ▼                     ▼                     ▼
-┌───────────────┐   ┌─────────────────┐   ┌─────────────────┐
-│ simulations   │   │ sim_inventory   │   │  alerts         │
-├───────────────┤   ├─────────────────┤   ├─────────────────┤
-│ id (PK)       │   │ id (PK)         │   │ id (PK)         │
-│ name          │   │ simulation_id   │   │ hospital_id     │
-│ description   │   │ hospital_id     │   │ medicine_id     │
-│ config        │   │ medicine_id     │   │ batch_id        │
-│ status        │   │ batch_id        │   │ alert_type      │
-│ created_by    │   │ quantity_on_hand│   │ severity        │
-│ started_at    │   │ quantity_reserved│  │ message         │
-│ completed_at  │   └─────────────────┘   │ is_read         │
-│ created_at    │                         │ created_at      │
-└───────────────┘                         └─────────────────┘
+auth.users (Supabase Auth)
+   │ 1:1 (id -> id)
+   ▼
+public.users ──────────────────┐
+   │                           │
+   │ N:1 (optional/required    │ created_by
+   ▼  by role)                 ▼
+hospitals ◄────────────── simulations ────< sim_inventory
+   │
+   ├──< inventory_batches >─── medicines ───< medicine_compatibility
+   │          │                   │
+   │          ├──< reservations   ├──< consumption
+   │          └──< stock_movements│
+   │                              ├──< procurement >── suppliers
+   ├──< transfers >── transfer_items
+   ├──< alerts
+   ├──< import_jobs
+   └──< audit_logs
 ```
 
-## Table Definitions
+---
 
-### users
+## 4. Core Table Definitions
+
+### 4.1 `users` (Linked 1:1 to `auth.users`)
 ```sql
-CREATE TABLE users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    email VARCHAR(255) UNIQUE NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    full_name VARCHAR(255) NOT NULL,
-    role VARCHAR(50) NOT NULL CHECK (role IN ('SUPER_ADMIN', 'NETWORK_ADMIN', 'HOSPITAL_MANAGER', 'PHARMACY_STAFF', 'VIEWER')),
-    hospital_id UUID REFERENCES hospitals(id) ON DELETE SET NULL,
-    is_active BOOLEAN DEFAULT TRUE,
-    last_login_at TIMESTAMP WITH TIME ZONE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted_at TIMESTAMP WITH TIME ZONE
+CREATE TYPE user_role_enum AS ENUM (
+    'SUPER_ADMIN',
+    'NETWORK_ADMIN',
+    'HOSPITAL_MANAGER',
+    'PHARMACY_STAFF',
+    'VIEWER'
 );
 
-CREATE INDEX idx_users_email ON users(email);
-CREATE INDEX idx_users_hospital_id ON users(hospital_id);
-CREATE INDEX idx_users_role ON users(role);
-CREATE INDEX idx_users_deleted_at ON users(deleted_at) WHERE deleted_at IS NULL;
-```
+CREATE TABLE public.users (
+    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    full_name VARCHAR(255) NOT NULL,
+    role user_role_enum NOT NULL DEFAULT 'VIEWER',
+    hospital_id UUID REFERENCES public.hospitals(id) ON DELETE SET NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    last_login TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_hospital_staff_requires_hospital CHECK (
+        role IN ('SUPER_ADMIN', 'NETWORK_ADMIN', 'VIEWER')
+        OR hospital_id IS NOT NULL
+    )
+);
 
-### hospitals
+CREATE INDEX idx_users_hospital_id ON public.users(hospital_id);
+CREATE INDEX idx_users_role ON public.users(role);
+```
+> **Note**: `users` contains NO `password_hash` column. Authentication happens in Supabase Auth; FastAPI reads `role`, `hospital_id`, and `is_active` exclusively from `public.users`.
+
+### 4.2 `hospitals`
 ```sql
-CREATE TABLE hospitals (
+CREATE TYPE hospital_type_enum AS ENUM ('GENERAL', 'SPECIALTY', 'TRAUMA', 'CLINIC', 'REGIONAL_HUB');
+CREATE TYPE hospital_status_enum AS ENUM ('ACTIVE', 'INACTIVE', 'EMERGENCY');
+
+CREATE TABLE public.hospitals (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(255) NOT NULL,
-    hospital_type VARCHAR(50) NOT NULL CHECK (hospital_type IN ('GENERAL', 'SPECIALTY', 'CLINIC', 'EMERGENCY')),
+    code VARCHAR(50) NOT NULL UNIQUE,
+    hospital_type hospital_type_enum NOT NULL DEFAULT 'GENERAL',
+    bed_capacity INTEGER NOT NULL CHECK (bed_capacity > 0),
+    latitude DECIMAL(9, 6) NOT NULL,
+    longitude DECIMAL(9, 6) NOT NULL,
     address TEXT,
-    latitude DECIMAL(10, 8),
-    longitude DECIMAL(11, 8),
-    contact_phone VARCHAR(50),
+    region VARCHAR(100) NOT NULL,
     contact_email VARCHAR(255),
-    bed_capacity INTEGER,
-    departments JSONB DEFAULT '[]',
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted_at TIMESTAMP WITH TIME ZONE
+    contact_phone VARCHAR(50),
+    has_cold_storage BOOLEAN NOT NULL DEFAULT TRUE,
+    has_freezer_storage BOOLEAN NOT NULL DEFAULT FALSE,
+    status hospital_status_enum NOT NULL DEFAULT 'ACTIVE',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_hospitals_type ON hospitals(hospital_type);
-CREATE INDEX idx_hospitals_location ON hospitals(latitude, longitude);
-CREATE INDEX idx_hospitals_deleted_at ON hospitals(deleted_at) WHERE deleted_at IS NULL;
+CREATE INDEX idx_hospitals_region ON public.hospitals(region);
+CREATE INDEX idx_hospitals_status ON public.hospitals(status);
 ```
 
-### medicines
+### 4.3 `medicines`
 ```sql
-CREATE TABLE medicines (
+CREATE TYPE storage_type_enum AS ENUM ('AMBIENT', 'REFRIGERATED', 'FROZEN', 'CONTROLLED');
+CREATE TYPE criticality_enum AS ENUM ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW');
+
+CREATE TABLE public.medicines (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     generic_name VARCHAR(255) NOT NULL,
     brand_name VARCHAR(255),
+    atc_code VARCHAR(20),
+    category VARCHAR(100) NOT NULL,
+    dosage_form VARCHAR(100) NOT NULL,
     strength VARCHAR(100) NOT NULL,
-    form VARCHAR(50) NOT NULL CHECK (form IN ('TABLET', 'CAPSULE', 'SYRUP', 'INJECTION', 'CREAM', 'DROPS', 'INHALER', 'PATCH', 'SUPPOSITORY', 'OTHER')),
-    route VARCHAR(50) NOT NULL CHECK (route IN ('ORAL', 'IV', 'IM', 'SC', 'TOPICAL', 'INHALATION', 'RECTAL', 'SUBLINGUAL', 'TRANSDERMAL', 'OTHER')),
-    atc_code VARCHAR(10),
-    category VARCHAR(100),
-    storage_temp_min DECIMAL(4, 1),
-    storage_temp_max DECIMAL(4, 1),
-    humidity_range VARCHAR(50),
-    light_sensitive BOOLEAN DEFAULT FALSE,
-    cold_chain BOOLEAN DEFAULT FALSE,
-    controlled_schedule VARCHAR(20) CHECK (controlled_schedule IN ('NONE', 'SCHEDULE_1', 'SCHEDULE_2', 'SCHEDULE_3', 'SCHEDULE_4', 'SCHEDULE_5')),
-    substitution_group_id UUID REFERENCES medicines(id) ON DELETE SET NULL,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted_at TIMESTAMP WITH TIME ZONE
+    unit VARCHAR(50) NOT NULL,
+    storage_type storage_type_enum NOT NULL DEFAULT 'AMBIENT',
+    criticality criticality_enum NOT NULL DEFAULT 'MEDIUM',
+    unit_cost DECIMAL(12, 2) NOT NULL DEFAULT 0 CHECK (unit_cost >= 0),
+    min_shelf_life_days INTEGER NOT NULL DEFAULT 60 CHECK (min_shelf_life_days >= 0),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_medicine_identity UNIQUE (generic_name, dosage_form, strength)
 );
 
-CREATE UNIQUE INDEX idx_medicines_unique ON medicines(generic_name, strength, form, route) WHERE deleted_at IS NULL;
-CREATE INDEX idx_medicines_category ON medicines(category);
-CREATE INDEX idx_medicines_atc_code ON medicines(atc_code);
-CREATE INDEX idx_medicines_substitution ON medicines(substitution_group_id);
-CREATE INDEX idx_medicines_deleted_at ON medicines(deleted_at) WHERE deleted_at IS NULL;
+CREATE INDEX idx_medicines_category ON public.medicines(category);
+CREATE INDEX idx_medicines_criticality ON public.medicines(criticality);
 ```
 
-### inventory_batches
+### 4.4 `suppliers` & `medicine_compatibility`
 ```sql
-CREATE TABLE inventory_batches (
+CREATE TABLE public.suppliers (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    hospital_id UUID NOT NULL REFERENCES hospitals(id) ON DELETE CASCADE,
-    medicine_id UUID NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL UNIQUE,
+    code VARCHAR(50) NOT NULL UNIQUE,
+    contact_email VARCHAR(255),
+    contact_phone VARCHAR(50),
+    avg_lead_time_days INTEGER NOT NULL DEFAULT 7 CHECK (avg_lead_time_days >= 0),
+    reliability_score DECIMAL(4, 3) NOT NULL DEFAULT 0.950 CHECK (reliability_score >= 0 AND reliability_score <= 1),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE public.medicine_compatibility (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    medicine_id UUID NOT NULL REFERENCES public.medicines(id) ON DELETE CASCADE,
+    compatible_medicine_id UUID NOT NULL REFERENCES public.medicines(id) ON DELETE CASCADE,
+    equivalence_ratio DECIMAL(6, 3) NOT NULL DEFAULT 1.000 CHECK (equivalence_ratio > 0),
+    notes TEXT,
+    CONSTRAINT chk_no_self_compat CHECK (medicine_id <> compatible_medicine_id),
+    CONSTRAINT uq_medicine_compat UNIQUE (medicine_id, compatible_medicine_id)
+);
+```
+
+### 4.5 `inventory_batches` (Concurrently Locked Stock Table)
+```sql
+CREATE TYPE batch_status_enum AS ENUM ('ACTIVE', 'QUARANTINE', 'EXPIRED', 'DEPLETED');
+
+CREATE TABLE public.inventory_batches (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    hospital_id UUID NOT NULL REFERENCES public.hospitals(id) ON DELETE CASCADE,
+    medicine_id UUID NOT NULL REFERENCES public.medicines(id) ON DELETE CASCADE,
+    supplier_id UUID REFERENCES public.suppliers(id) ON DELETE SET NULL,
     batch_number VARCHAR(100) NOT NULL,
-    expiry_date DATE NOT NULL,
-    manufacture_date DATE,
     quantity_on_hand INTEGER NOT NULL DEFAULT 0 CHECK (quantity_on_hand >= 0),
     quantity_reserved INTEGER NOT NULL DEFAULT 0 CHECK (quantity_reserved >= 0),
-    unit_cost DECIMAL(12, 4),
-    storage_location VARCHAR(100),
-    supplier_id UUID,
-    received_date DATE DEFAULT CURRENT_DATE,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted_at TIMESTAMP WITH TIME ZONE,
-    
-    CONSTRAINT chk_reserved_not_exceed_on_hand CHECK (quantity_reserved <= quantity_on_hand),
-    CONSTRAINT uq_batch_per_hospital_medicine UNIQUE (hospital_id, medicine_id, batch_number)
+    unit_cost DECIMAL(12, 2) NOT NULL DEFAULT 0 CHECK (unit_cost >= 0),
+    manufacture_date DATE,
+    expiry_date DATE NOT NULL,
+    received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    status batch_status_enum NOT NULL DEFAULT 'ACTIVE',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_reserved_lte_on_hand CHECK (quantity_reserved <= quantity_on_hand),
+    CONSTRAINT uq_hospital_medicine_batch UNIQUE (hospital_id, medicine_id, batch_number)
 );
 
-CREATE INDEX idx_inventory_hospital ON inventory_batches(hospital_id);
-CREATE INDEX idx_inventory_medicine ON inventory_batches(medicine_id);
-CREATE INDEX idx_inventory_expiry ON inventory_batches(expiry_date);
-CREATE INDEX idx_inventory_batch_number ON inventory_batches(batch_number);
-CREATE INDEX idx_inventory_active ON inventory_batches(hospital_id, medicine_id) WHERE is_active AND deleted_at IS NULL;
+CREATE INDEX idx_batches_hospital_medicine ON public.inventory_batches(hospital_id, medicine_id);
+CREATE INDEX idx_batches_expiry ON public.inventory_batches(expiry_date);
+CREATE INDEX idx_batches_hospital_expiry ON public.inventory_batches(hospital_id, expiry_date);
 ```
 
-### consumption
+### 4.6 `consumption` & `stock_movements`
 ```sql
-CREATE TABLE consumption (
+CREATE TABLE public.consumption (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    hospital_id UUID NOT NULL REFERENCES hospitals(id) ON DELETE CASCADE,
-    medicine_id UUID NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
-    batch_id UUID REFERENCES inventory_batches(id) ON DELETE SET NULL,
-    quantity INTEGER NOT NULL CHECK (quantity > 0),
-    consumption_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    hospital_id UUID NOT NULL REFERENCES public.hospitals(id) ON DELETE CASCADE,
+    medicine_id UUID NOT NULL REFERENCES public.medicines(id) ON DELETE CASCADE,
+    consumption_date DATE NOT NULL,
+    quantity INTEGER NOT NULL CHECK (quantity >= 0),
     department VARCHAR(100),
-    patient_days INTEGER,
     notes TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted_at TIMESTAMP WITH TIME ZONE
+    recorded_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_consumption_daily_dept UNIQUE (hospital_id, medicine_id, consumption_date, department)
 );
 
-CREATE INDEX idx_consumption_hospital_date ON consumption(hospital_id, consumption_date DESC);
-CREATE INDEX idx_consumption_medicine_date ON consumption(medicine_id, consumption_date DESC);
-CREATE INDEX idx_consumption_batch ON consumption(batch_id);
-CREATE INDEX idx_consumption_department ON consumption(department);
-```
+CREATE INDEX idx_consumption_lookup ON public.consumption(hospital_id, medicine_id, consumption_date DESC);
 
-### stock_movements
-```sql
-CREATE TABLE stock_movements (
+CREATE TYPE movement_type_enum AS ENUM (
+    'RECEIPT',
+    'CONSUMPTION',
+    'TRANSFER_OUT',
+    'TRANSFER_IN',
+    'RESERVATION',
+    'RELEASE',
+    'ADJUSTMENT',
+    'EXPIRED_WRITE_OFF'
+);
+
+CREATE TABLE public.stock_movements (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    hospital_id UUID NOT NULL REFERENCES hospitals(id) ON DELETE CASCADE,
-    medicine_id UUID NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
-    batch_id UUID REFERENCES inventory_batches(id) ON DELETE SET NULL,
-    quantity INTEGER NOT NULL,
-    movement_type VARCHAR(30) NOT NULL CHECK (movement_type IN ('RECEIPT', 'ISSUE', 'TRANSFER_OUT', 'TRANSFER_IN', 'ADJUSTMENT_IN', 'ADJUSTMENT_OUT', 'DISPOSAL', 'RETURN', 'RESERVATION', 'RESERVATION_RELEASE')),
-    reference_type VARCHAR(30) CHECK (reference_type IN ('TRANSFER', 'PROCUREMENT', 'CONSUMPTION', 'MANUAL', 'SIMULATION')),
+    hospital_id UUID NOT NULL REFERENCES public.hospitals(id) ON DELETE CASCADE,
+    medicine_id UUID NOT NULL REFERENCES public.medicines(id) ON DELETE CASCADE,
+    batch_id UUID NOT NULL REFERENCES public.inventory_batches(id) ON DELETE RESTRICT,
+    movement_type movement_type_enum NOT NULL,
+    quantity_delta INTEGER NOT NULL,
+    quantity_after INTEGER NOT NULL CHECK (quantity_after >= 0),
+    reference_type VARCHAR(50),
     reference_id UUID,
-    performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
-    notes TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    reason TEXT,
+    performed_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_movements_hospital_date ON stock_movements(hospital_id, created_at DESC);
-CREATE INDEX idx_movements_medicine_date ON stock_movements(medicine_id, created_at DESC);
-CREATE INDEX idx_movements_batch ON stock_movements(batch_id);
-CREATE INDEX idx_movements_reference ON stock_movements(reference_type, reference_id);
-CREATE INDEX idx_movements_type ON stock_movements(movement_type);
+CREATE INDEX idx_movements_hospital_created ON public.stock_movements(hospital_id, created_at DESC);
+CREATE INDEX idx_movements_batch ON public.stock_movements(batch_id);
 ```
 
-### reservations
+### 4.7 `reservations`
 ```sql
-CREATE TABLE reservations (
+CREATE TYPE reservation_status_enum AS ENUM ('ACTIVE', 'FULFILLED', 'RELEASED', 'EXPIRED');
+
+CREATE TABLE public.reservations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    hospital_id UUID NOT NULL REFERENCES hospitals(id) ON DELETE CASCADE,
-    medicine_id UUID NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
-    batch_id UUID REFERENCES inventory_batches(id) ON DELETE SET NULL,
+    hospital_id UUID NOT NULL REFERENCES public.hospitals(id) ON DELETE CASCADE,
+    medicine_id UUID NOT NULL REFERENCES public.medicines(id) ON DELETE CASCADE,
+    batch_id UUID NOT NULL REFERENCES public.inventory_batches(id) ON DELETE CASCADE,
     quantity INTEGER NOT NULL CHECK (quantity > 0),
-    reason VARCHAR(255) NOT NULL,
-    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    released_at TIMESTAMP WITH TIME ZONE,
-    created_by UUID REFERENCES users(id) ON DELETE SET NULL
+    purpose VARCHAR(255) NOT NULL,
+    reference_type VARCHAR(50),
+    reference_id UUID,
+    status reservation_status_enum NOT NULL DEFAULT 'ACTIVE',
+    expires_at TIMESTAMPTZ,
+    created_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_reservations_hospital_medicine ON reservations(hospital_id, medicine_id);
-CREATE INDEX idx_reservations_batch ON reservations(batch_id);
-CREATE INDEX idx_reservations_expires ON reservations(expires_at) WHERE released_at IS NULL;
+CREATE INDEX idx_reservations_hospital_status ON public.reservations(hospital_id, status);
 ```
 
-### transfers
+### 4.8 `transfers` & `transfer_items`
 ```sql
-CREATE TABLE transfers (
+CREATE TYPE transfer_status_enum AS ENUM (
+    'DRAFT',
+    'PENDING_APPROVAL',
+    'APPROVED',
+    'REJECTED',
+    'DISPATCHED',
+    'IN_TRANSIT',
+    'RECEIVED',
+    'CANCELLED'
+);
+CREATE TYPE priority_enum AS ENUM ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW');
+
+CREATE TABLE public.transfers (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    proposal_id UUID,
-    from_hospital_id UUID NOT NULL REFERENCES hospitals(id) ON DELETE CASCADE,
-    to_hospital_id UUID NOT NULL REFERENCES hospitals(id) ON DELETE CASCADE,
-    status VARCHAR(30) NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'DISPATCHED', 'IN_TRANSIT', 'DELIVERED', 'RECEIVED', 'PARTIALLY_RECEIVED', 'REJECTED', 'CANCELLED', 'EXPIRED')),
-    priority VARCHAR(20) DEFAULT 'NORMAL' CHECK (priority IN ('LOW', 'NORMAL', 'HIGH', 'CRITICAL', 'EMERGENCY')),
-    requested_by UUID REFERENCES users(id) ON DELETE SET NULL,
-    approved_by UUID REFERENCES users(id) ON DELETE SET NULL,
-    dispatched_by UUID REFERENCES users(id) ON DELETE SET NULL,
-    received_by UUID REFERENCES users(id) ON DELETE SET NULL,
-    requested_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    approved_at TIMESTAMP WITH TIME ZONE,
-    dispatched_at TIMESTAMP WITH TIME ZONE,
-    received_at TIMESTAMP WITH TIME ZONE,
-    transport_time_hours DECIMAL(6, 2),
-    estimated_arrival TIMESTAMP WITH TIME ZONE,
-    actual_arrival TIMESTAMP WITH TIME ZONE,
+    from_hospital_id UUID NOT NULL REFERENCES public.hospitals(id) ON DELETE RESTRICT,
+    to_hospital_id UUID NOT NULL REFERENCES public.hospitals(id) ON DELETE RESTRICT,
+    status transfer_status_enum NOT NULL DEFAULT 'PENDING_APPROVAL',
+    priority priority_enum NOT NULL DEFAULT 'MEDIUM',
+    transport_hours DECIMAL(6, 2),
+    estimated_cost DECIMAL(12, 2),
+    validation_result JSONB,
     notes TEXT,
     rejection_reason TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted_at TIMESTAMP WITH TIME ZONE,
-    
-    CONSTRAINT chk_different_hospitals CHECK (from_hospital_id != to_hospital_id)
+    requested_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    approved_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    dispatched_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    received_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    approved_at TIMESTAMPTZ,
+    dispatched_at TIMESTAMPTZ,
+    received_at TIMESTAMPTZ,
+    estimated_arrival TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_different_hospitals CHECK (from_hospital_id <> to_hospital_id)
 );
 
-CREATE INDEX idx_transfers_from_hospital ON transfers(from_hospital_id);
-CREATE INDEX idx_transfers_to_hospital ON transfers(to_hospital_id);
-CREATE INDEX idx_transfers_status ON transfers(status);
-CREATE INDEX idx_transfers_proposal ON transfers(proposal_id);
-CREATE INDEX idx_transfers_dates ON transfers(requested_at DESC);
-```
+CREATE INDEX idx_transfers_from_hospital ON public.transfers(from_hospital_id, status);
+CREATE INDEX idx_transfers_to_hospital ON public.transfers(to_hospital_id, status);
 
-### transfer_items
-```sql
-CREATE TABLE transfer_items (
+CREATE TABLE public.transfer_items (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    transfer_id UUID NOT NULL REFERENCES transfers(id) ON DELETE CASCADE,
-    medicine_id UUID NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
-    batch_id UUID REFERENCES inventory_batches(id) ON DELETE SET NULL,
+    transfer_id UUID NOT NULL REFERENCES public.transfers(id) ON DELETE CASCADE,
+    medicine_id UUID NOT NULL REFERENCES public.medicines(id) ON DELETE RESTRICT,
+    source_batch_id UUID REFERENCES public.inventory_batches(id) ON DELETE RESTRICT,
     proposed_quantity INTEGER NOT NULL CHECK (proposed_quantity > 0),
-    dispatched_quantity INTEGER DEFAULT 0 CHECK (dispatched_quantity >= 0),
-    received_quantity INTEGER DEFAULT 0 CHECK (received_quantity >= 0),
-    notes TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    
-    CONSTRAINT chk_dispatched_not_exceed_proposed CHECK (dispatched_quantity <= proposed_quantity),
-    CONSTRAINT chk_received_not_exceed_dispatched CHECK (received_quantity <= dispatched_quantity)
+    dispatched_quantity INTEGER CHECK (dispatched_quantity >= 0),
+    received_quantity INTEGER CHECK (received_quantity >= 0),
+    condition VARCHAR(50)
 );
 
-CREATE INDEX idx_transfer_items_transfer ON transfer_items(transfer_id);
-CREATE INDEX idx_transfer_items_medicine ON transfer_items(medicine_id);
-CREATE INDEX idx_transfer_items_batch ON transfer_items(batch_id);
+CREATE INDEX idx_transfer_items_transfer_id ON public.transfer_items(transfer_id);
 ```
 
-### procurement
+### 4.9 `procurement`
 ```sql
-CREATE TABLE procurement (
+CREATE TYPE procurement_status_enum AS ENUM ('PLANNED', 'APPROVED', 'ORDERED', 'IN_TRANSIT', 'RECEIVED', 'CANCELLED');
+
+CREATE TABLE public.procurement (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    hospital_id UUID NOT NULL REFERENCES hospitals(id) ON DELETE CASCADE,
-    medicine_id UUID NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
+    hospital_id UUID NOT NULL REFERENCES public.hospitals(id) ON DELETE CASCADE,
+    medicine_id UUID NOT NULL REFERENCES public.medicines(id) ON DELETE RESTRICT,
+    supplier_id UUID REFERENCES public.suppliers(id) ON DELETE SET NULL,
     suggested_quantity INTEGER NOT NULL CHECK (suggested_quantity > 0),
-    approved_quantity INTEGER CHECK (approved_quantity > 0),
-    supplier_id UUID,
-    unit_cost DECIMAL(12, 4),
-    total_cost DECIMAL(14, 4),
+    approved_quantity INTEGER CHECK (approved_quantity >= 0),
+    unit_cost DECIMAL(12, 2) NOT NULL DEFAULT 0 CHECK (unit_cost >= 0),
+    total_cost DECIMAL(14, 2) NOT NULL DEFAULT 0 CHECK (total_cost >= 0),
+    status procurement_status_enum NOT NULL DEFAULT 'PLANNED',
+    priority priority_enum NOT NULL DEFAULT 'MEDIUM',
     expected_delivery_date DATE,
-    actual_delivery_date DATE,
-    status VARCHAR(30) DEFAULT 'PLANNED' CHECK (status IN ('PLANNED', 'APPROVED', 'ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED')),
-    priority VARCHAR(20) DEFAULT 'NORMAL' CHECK (priority IN ('LOW', 'NORMAL', 'HIGH', 'CRITICAL')),
-    notes TEXT,
-    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
-    approved_by UUID REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted_at TIMESTAMP WITH TIME ZONE
+    created_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    approved_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_procurement_hospital ON procurement(hospital_id);
-CREATE INDEX idx_procurement_medicine ON procurement(medicine_id);
-CREATE INDEX idx_procurement_status ON procurement(status);
-CREATE INDEX idx_procurement_dates ON procurement(expected_delivery_date);
+CREATE INDEX idx_procurement_hospital_status ON public.procurement(hospital_id, status);
 ```
 
-### simulations
+### 4.10 `simulations` & `sim_inventory` (Isolated Copy-on-Write)
 ```sql
-CREATE TABLE simulations (
+CREATE TYPE simulation_status_enum AS ENUM ('CREATED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED');
+
+CREATE TABLE public.simulations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(255) NOT NULL,
     description TEXT,
+    scenario_type VARCHAR(50) NOT NULL,
     config JSONB NOT NULL,
-    status VARCHAR(30) DEFAULT 'CREATED' CHECK (status IN ('CREATED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED')),
-    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
-    started_at TIMESTAMP WITH TIME ZONE,
-    completed_at TIMESTAMP WITH TIME ZONE,
-    duration_seconds INTEGER,
+    status simulation_status_enum NOT NULL DEFAULT 'CREATED',
     results_summary JSONB,
-    error_message TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted_at TIMESTAMP WITH TIME ZONE
+    created_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    expires_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_simulations_status ON simulations(status);
-CREATE INDEX idx_simulations_created_by ON simulations(created_by);
-```
-
-### sim_inventory (simulation-specific inventory state)
-```sql
-CREATE TABLE sim_inventory (
+CREATE TABLE public.sim_inventory (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    simulation_id UUID NOT NULL REFERENCES simulations(id) ON DELETE CASCADE,
-    hospital_id UUID NOT NULL REFERENCES hospitals(id) ON DELETE CASCADE,
-    medicine_id UUID NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
-    batch_id UUID REFERENCES inventory_batches(id) ON DELETE SET NULL,
-    quantity_on_hand INTEGER NOT NULL DEFAULT 0 CHECK (quantity_on_hand >= 0),
+    simulation_id UUID NOT NULL REFERENCES public.simulations(id) ON DELETE CASCADE,
+    hospital_id UUID NOT NULL REFERENCES public.hospitals(id) ON DELETE CASCADE,
+    medicine_id UUID NOT NULL REFERENCES public.medicines(id) ON DELETE CASCADE,
+    source_batch_id UUID,
+    quantity_on_hand INTEGER NOT NULL CHECK (quantity_on_hand >= 0),
     quantity_reserved INTEGER NOT NULL DEFAULT 0 CHECK (quantity_reserved >= 0),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    
-    CONSTRAINT uq_sim_inventory UNIQUE (simulation_id, hospital_id, medicine_id, batch_id)
+    expiry_date DATE NOT NULL
 );
 
-CREATE INDEX idx_sim_inventory_simulation ON sim_inventory(simulation_id);
-CREATE INDEX idx_sim_inventory_hospital ON sim_inventory(hospital_id);
+CREATE INDEX idx_sim_inventory_sim_hosp ON public.sim_inventory(simulation_id, hospital_id, medicine_id);
 ```
 
-### alerts
+### 4.11 `alerts`, `import_jobs`, and `audit_logs`
 ```sql
-CREATE TABLE alerts (
+CREATE TYPE alert_severity_enum AS ENUM ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW');
+
+CREATE TABLE public.alerts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    hospital_id UUID REFERENCES hospitals(id) ON DELETE CASCADE,
-    medicine_id UUID REFERENCES medicines(id) ON DELETE CASCADE,
-    batch_id UUID REFERENCES inventory_batches(id) ON DELETE SET NULL,
-    alert_type VARCHAR(50) NOT NULL CHECK (alert_type IN ('STOCKOUT_RISK', 'LOW_STOCK', 'EXPIRY_SOON', 'EXPIRED', 'SURPLUS_DETECTED', 'TRANSFER_PROPOSED', 'TRANSFER_APPROVED', 'TRANSFER_DISPATCHED', 'TRANSFER_RECEIVED', 'PROCUREMENT_NEEDED', 'SIMULATION_COMPLETE')),
-    severity VARCHAR(20) NOT NULL DEFAULT 'INFO' CHECK (severity IN ('INFO', 'WARNING', 'HIGH', 'CRITICAL')),
+    hospital_id UUID REFERENCES public.hospitals(id) ON DELETE CASCADE,
+    medicine_id UUID REFERENCES public.medicines(id) ON DELETE CASCADE,
+    alert_type VARCHAR(50) NOT NULL,
+    severity alert_severity_enum NOT NULL,
     title VARCHAR(255) NOT NULL,
     message TEXT NOT NULL,
-    metadata JSONB DEFAULT '{}',
-    is_read BOOLEAN DEFAULT FALSE,
-    read_by UUID REFERENCES users(id) ON DELETE SET NULL,
-    read_at TIMESTAMP WITH TIME ZONE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    read_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    read_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_alerts_hospital ON alerts(hospital_id);
-CREATE INDEX idx_alerts_unread ON alerts(hospital_id, is_read) WHERE is_read = FALSE;
-CREATE INDEX idx_alerts_type ON alerts(alert_type);
-CREATE INDEX idx_alerts_created ON alerts(created_at DESC);
-```
+CREATE INDEX idx_alerts_hospital_unread ON public.alerts(hospital_id, is_read, created_at DESC);
 
-### suppliers (optional, for procurement)
-```sql
-CREATE TABLE suppliers (
+CREATE TABLE public.import_jobs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(255) NOT NULL,
-    contact_name VARCHAR(255),
-    contact_email VARCHAR(255),
-    contact_phone VARCHAR(50),
-    address TEXT,
-    lead_time_days INTEGER DEFAULT 7,
-    minimum_order_value DECIMAL(12, 2),
-    payment_terms VARCHAR(100),
-    is_active BOOLEAN DEFAULT TRUE,
-    is_preferred BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted_at TIMESTAMP WITH TIME ZONE
+    hospital_id UUID NOT NULL REFERENCES public.hospitals(id) ON DELETE CASCADE,
+    uploaded_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    storage_bucket VARCHAR(100) NOT NULL,
+    storage_path TEXT NOT NULL,
+    import_type VARCHAR(50) NOT NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
+    total_rows INTEGER NOT NULL DEFAULT 0,
+    successful_rows INTEGER NOT NULL DEFAULT 0,
+    failed_rows INTEGER NOT NULL DEFAULT 0,
+    errors JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ
 );
-```
 
-### medicine_compatibility (for transfer validation)
-```sql
-CREATE TABLE medicine_compatibility (
+CREATE TABLE public.audit_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    medicine_id UUID NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
-    compatible_with_id UUID NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
-    compatibility_type VARCHAR(30) CHECK (compatibility_type IN ('SUBSTITUTE', 'COMPATIBLE_IV', 'INCOMPATIBLE_IV', 'SAME_THERAPEUTIC_CLASS')),
-    notes TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    
-    CONSTRAINT uq_compatibility UNIQUE (medicine_id, compatible_with_id, compatibility_type)
+    actor_user_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    actor_role VARCHAR(50) NOT NULL,
+    hospital_id UUID REFERENCES public.hospitals(id) ON DELETE SET NULL,
+    event_type VARCHAR(100) NOT NULL,
+    resource_type VARCHAR(50) NOT NULL,
+    resource_id UUID,
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    ip_address VARCHAR(64),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_compatibility_medicine ON medicine_compatibility(medicine_id);
+CREATE INDEX idx_audit_logs_hospital_created ON public.audit_logs(hospital_id, created_at DESC);
+CREATE INDEX idx_audit_logs_event ON public.audit_logs(event_type, created_at DESC);
 ```
 
-## Key Constraints & Business Rules Enforced at DB Level
+---
 
-1. **Inventory Integrity**: `quantity_reserved <= quantity_on_hand`
-2. **Transfer Validation**: `dispatched_quantity <= proposed_quantity`, `received_quantity <= dispatched_quantity`
-3. **Unique Batches**: One batch number per hospital-medicine combination
-4. **Transfer Hospitals**: `from_hospital_id != to_hospital_id`
-5. **Soft Deletes**: All tables have `deleted_at`, queries filter `WHERE deleted_at IS NULL`
-6. **Audit Trail**: `stock_movements` records every inventory change
+## 5. Transaction & Row-Level Locking Rules
 
-## Indexes for Performance
+All operations modifying inventory or allocations MUST run inside a single PostgreSQL transaction with row-level locking:
 
-- Composite indexes for common query patterns
-- Partial indexes for active records only
-- Date-based indexes for time-series queries
-- Foreign key indexes for JOIN performance
+```python
+# Conceptual repository pattern (backend/app/repositories/inventory_repo.py)
+stmt = (
+    select(InventoryBatch)
+    .where(
+        InventoryBatch.hospital_id == hospital_id,
+        InventoryBatch.medicine_id == medicine_id,
+        InventoryBatch.status == "ACTIVE",
+        InventoryBatch.expiry_date > today,
+    )
+    .order_by(InventoryBatch.expiry_date.asc(), InventoryBatch.id.asc())
+    .with_for_update()  # Acquires PostgreSQL row locks to prevent double allocation
+)
+```
 
-## Migration Strategy
+### Deadlock Prevention
+- Always acquire locks in deterministic order: `(hospital_id ASC, medicine_id ASC, expiry_date ASC, batch_id ASC)`.
+- Never hold row locks across external HTTP/storage calls or LLM invocations.
 
-1. Initial migration creates all tables
-2. Seed data migration for reference data (medicines, hospital types)
-3. Subsequent migrations for schema changes only
-4. Alembic revision files in `alembic/versions/`
-5. Run migrations on startup: `alembic upgrade head`
+---
+
+## 6. Alembic Migration Workflow (Single Source of Truth)
+
+```bash
+# Run from backend/ using DIRECT_DATABASE_URL
+alembic upgrade head
+
+# Create a new migration after modifying SQLAlchemy models or RLS SQL
+alembic revision --autogenerate -m "add_xyz"
+
+# Inspect migration SQL before applying
+alembic upgrade head --sql
+```
+
+- **Strict Rule**: Do NOT maintain independent SQL schema migrations in `supabase/migrations/`. Alembic owns all schema revisions, RLS policy migrations, and helper functions (`docs/SUPABASE.md` & `docs/RLS_POLICIES.md`).

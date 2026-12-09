@@ -13,27 +13,27 @@ const Card = forwardRef(function Card(
   ref
 ) {
   const variants = {
-    default: 'bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700',
-    elevated: 'bg-white dark:bg-neutral-900 shadow-lg border-none',
-    outlined: 'bg-white dark:bg-neutral-900 border-2 border-neutral-300 dark:border-neutral-600',
-    filled: 'bg-neutral-50 dark:bg-neutral-800/50 border-none',
+    default: 'bg-white border border-[#E4D9CB] shadow-sm',
+    elevated: 'bg-white border border-[#E4D9CB] shadow-md',
+    outlined: 'bg-white border border-[#D1C3B3]',
+    filled: 'bg-[#F0E5D8] border border-[#E4D4C2]',
   }
 
   const paddings = {
     none: '',
     sm: 'p-4',
-    md: 'p-5',
-    lg: 'p-6',
+    md: 'p-6',
+    lg: 'p-7',
   }
 
   return (
     <div
       ref={ref}
       className={clsx(
-        'rounded-xl transition-shadow duration-200',
-        variants[variant],
-        paddings[padding],
-        hover && 'hover:shadow-lg cursor-pointer',
+        'rounded-2xl transition-colors duration-150',
+        variants[variant] || variants.default,
+        paddings[padding] || paddings.md,
+        hover && 'hover:border-[#C87555] cursor-pointer',
         className
       )}
       {...props}
@@ -47,12 +47,12 @@ Card.displayName = 'Card'
 
 export function CardHeader({ children, className = '', title, subtitle, action }) {
   return (
-    <div className={clsx('mb-4 flex items-start justify-between', className)}>
+    <div className={clsx('mb-5 flex items-start justify-between gap-4', className)}>
       <div>
-        {title && <h3 className="text-lg font-semibold text-neutral-900 dark:text-white">{title}</h3>}
-        {subtitle && <p className="mt-0.5 text-sm text-neutral-500 dark:text-neutral-400">{subtitle}</p>}
+        {title && <h3 className="font-display text-lg font-semibold text-[#221A1D]">{title}</h3>}
+        {subtitle && <p className="mt-1 text-sm text-[#5B5052]">{subtitle}</p>}
       </div>
-      {action && <div className="flex-shrink-0 ml-4">{action}</div>}
+      {action && <div className="flex-shrink-0">{action}</div>}
     </div>
   )
 }
@@ -65,8 +65,8 @@ export function CardFooter({ children, className = '', divided = true }) {
   return (
     <div
       className={clsx(
-        'mt-4 pt-4 flex items-center justify-end gap-3',
-        divided && 'border-t border-neutral-200 dark:border-neutral-700',
+        'mt-5 pt-4 flex items-center justify-end gap-3',
+        divided && 'border-t border-[#E4D9CB]',
         className
       )}
     >
@@ -74,5 +74,9 @@ export function CardFooter({ children, className = '', divided = true }) {
     </div>
   )
 }
+
+Card.Header = CardHeader
+Card.Content = CardContent
+Card.Footer = CardFooter
 
 export { Card }

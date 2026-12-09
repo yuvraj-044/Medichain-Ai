@@ -34,6 +34,8 @@ class SummaryRequest(BaseModel):
 
 def _resolve_provider() -> tuple[str, dict]:
     pref = (settings.LLM_PROVIDER or "auto").lower()
+    if pref == "groq" and settings.GROQ_API_KEY:
+        return "groq", {"api_key": settings.GROQ_API_KEY, "llm_model": settings.GROQ_MODEL}
     if pref == "openai" and settings.OPENAI_API_KEY:
         return "openai", {"api_key": settings.OPENAI_API_KEY}
     if pref == "anthropic" and settings.ANTHROPIC_API_KEY:
@@ -41,6 +43,8 @@ def _resolve_provider() -> tuple[str, dict]:
     if pref == "gemini" and settings.GEMINI_API_KEY:
         return "gemini", {"api_key": settings.GEMINI_API_KEY}
     if pref == "auto":
+        if settings.GROQ_API_KEY:
+            return "groq", {"api_key": settings.GROQ_API_KEY, "llm_model": settings.GROQ_MODEL}
         if settings.OPENAI_API_KEY:
             return "openai", {"api_key": settings.OPENAI_API_KEY}
         if settings.ANTHROPIC_API_KEY:
@@ -52,9 +56,10 @@ def _resolve_provider() -> tuple[str, dict]:
 
 @router.get("/status")
 async def assistant_status(current_user: User = Depends(get_current_user)):
-    provider, _ = _resolve_provider()
+    provider, kwargs = _resolve_provider()
     return {
         "active_provider": provider,
+        "active_model": kwargs.get("llm_model") if provider == "groq" else None,
         "llm_configured": provider != "rule_based",
         "fallback_ready": True,
     }

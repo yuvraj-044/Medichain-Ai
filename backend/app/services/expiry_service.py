@@ -681,6 +681,26 @@ class ExpiryService:
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def get_network_expiry_risks(self, days: int = 90) -> List[Dict[str, Any]]:
+        """Get expiring batches across the network formatted as dicts for assistant/context queries."""
+        batches = await self.get_expiring_batches(hospital_id=None, days_ahead=days)
+        return [
+            {
+                "batch_id": str(b.batch_id),
+                "batch_number": b.batch_number,
+                "medicine_id": str(b.medicine_id),
+                "medicine_name": b.medicine_name,
+                "hospital_id": str(b.hospital_id),
+                "hospital_name": b.hospital_name,
+                "available_quantity": b.available_quantity,
+                "expiry_date": b.expiry_date.isoformat() if b.expiry_date else None,
+                "days_to_expiry": b.days_to_expiry,
+                "expiring_value": float(b.expiry_value or 0),
+                "risk_level": b.risk_level.value if hasattr(b.risk_level, "value") else str(b.risk_level),
+            }
+            for b in batches
+        ]
+
     async def _get_hospitals(self, hospital_ids: List[UUID]) -> List[Hospital]:
         """Get multiple hospitals by IDs."""
         if not hospital_ids:
@@ -718,3 +738,23 @@ class ExpiryService:
         )
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def get_network_expiry_risks(self, days: int = 90) -> List[Dict[str, Any]]:
+        """Get expiring batches across the network formatted as dicts for assistant/context queries."""
+        batches = await self.get_expiring_batches(hospital_id=None, days_ahead=days)
+        return [
+            {
+                "batch_id": str(b.batch_id),
+                "batch_number": b.batch_number,
+                "medicine_id": str(b.medicine_id),
+                "medicine_name": b.medicine_name,
+                "hospital_id": str(b.hospital_id),
+                "hospital_name": b.hospital_name,
+                "available_quantity": b.available_quantity,
+                "expiry_date": b.expiry_date.isoformat() if b.expiry_date else None,
+                "days_to_expiry": b.days_to_expiry,
+                "expiring_value": float(b.expiry_value or 0),
+                "risk_level": b.risk_level.value if hasattr(b.risk_level, "value") else str(b.risk_level),
+            }
+            for b in batches
+        ]

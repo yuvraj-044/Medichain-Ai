@@ -1,436 +1,59 @@
-# MediChain AI - Development Plan
+# MediChain AI — Ordered Development Plan (Supabase + PostgreSQL Architecture)
 
-## Phase Overview
+## Overview
+This plan defines the exact ordered phases to migrate and build MediChain AI onto the **React + Vite + Tailwind / FastAPI / SQLAlchemy / Alembic / Supabase PostgreSQL + Auth + RLS + Storage + Realtime / Pandas-NumPy-Scikit-learn** architecture.
 
-| Phase | Duration | Focus | Deliverable |
-|-------|----------|-------|-------------|
-| 0 | 1-2 days | Project Setup | Repos, CI/CD, Dev environment |
-| 1 | 3-4 days | Core Foundation | Auth, Hospitals, Medicines, Database |
-| 2 | 3-4 days | Inventory & Consumption | Batch tracking, Consumption recording |
-| 3 | 4-5 days | AI Intelligence | Forecasting, Stockout, Expiry, Explanations |
-| 4 | 3-4 days | Redistribution | Transfer workflow, Smart matching, Validation |
-| 5 | 2-3 days | Procurement | Planning, EOQ, Supplier management |
-| 6 | 2-3 days | Simulator | Scenario engine, Results visualization |
-| 7 | 2-3 days | Network Map | Leaflet map, Real-time markers, Transfers |
-| 8 | 2-3 days | Analytics & Reporting | Dashboard, Charts, Exports |
-| 9 | 1-2 days | Polish & Testing | E2E tests, Bug fixes, Documentation |
-| **Total** | **~25-33 days** | | **Complete MVP** |
+> **Governance Rule**: Documentation & architecture blueprint must be approved first. Do not begin application refactoring or migrations until user approval is granted.
 
 ---
 
-## Phase 0: Project Setup (Days 1-2)
-
-### Goals
-- Initialize repositories with proper structure
-- Set up CI/CD pipelines
-- Configure development environments
-- Establish code quality standards
-
-### Tasks
-- [ ] Create backend FastAPI project with structure
-- [ ] Create frontend React+Vite project with structure
-- [ ] Configure PostgreSQL (Docker) and SQLite fallback
-- [ ] Set up Alembic for migrations
-- [ ] Configure ESLint, Prettier, TypeScript (JSDoc)
-- [ ] Configure Ruff, Black, MyPy for Python
-- [ ] Set up GitHub Actions workflows (test, build, deploy)
-- [ ] Configure pre-commit hooks
-- [ ] Create `.env.example` files
-- [ ] Document local setup in README
-
-### Acceptance Criteria
-- [ ] `docker-compose up` starts full stack
-- [ ] `npm run dev` starts frontend with hot reload
-- [ ] `uvicorn app.main:app --reload` starts backend
-- [ ] CI passes on empty commit
-- [ ] Code formatting/linting enforced
-
----
-
-## Phase 1: Core Foundation (Days 3-6)
-
-### Goals
-- Authentication system with JWT
-- Hospital management CRUD
-- Medicine catalog management
-- Database models and migrations
-
-### Backend Tasks
-- [ ] User model, authentication service
-- [ ] JWT token generation/validation
-- [ ] Password hashing (bcrypt)
-- [ ] Role-based permission system
-- [ ] Hospital model + CRUD API
-- [ ] Medicine model + CRUD API
-- [ ] Database migrations for all models
-- [ ] Seed script for development data
-- [ ] Unit tests for auth, hospitals, medicines
-- [ ] Integration tests for API endpoints
-
-### Frontend Tasks
-- [ ] Auth context (login, logout, token management)
-- [ ] Login page with form validation
-- [ ] Protected routes wrapper
-- [ ] Hospital list page (table with search/filter)
-- [ ] Hospital create/edit modal/form
-- [ ] Hospital detail page
-- [ ] Medicine list page
-- [ ] Medicine create/edit modal/form
-- [ ] Navigation sidebar with role-based items
-- [ ] Unit tests for auth hook, hospital components
-
-### Acceptance Criteria
-- [ ] Login/logout works with JWT
-- [ ] Roles enforce correct permissions
-- [ ] CRUD operations for hospitals/medicines
-- [ ] Data persists in database
-- [ ] API returns correct error codes
-- [ ] Frontend shows loading/error states
-- [ ] Tests pass (>80% coverage)
-
----
-
-## Phase 2: Inventory & Consumption (Days 7-10)
-
-### Goals
-- Batch-level inventory tracking
-- Stock movements (receipts, issues, adjustments)
-- Consumption recording with history
-- Reservations system
-
-### Backend Tasks
-- [ ] InventoryBatch model + CRUD
-- [ ] StockMovement model (audit trail)
-- [ ] Inventory service (get stock, adjust, reserve)
-- [ ] Consumption model + CRUD
-- [ ] Consumption service (record, summary, history)
-- [ ] Reservation model + service
-- [ ] Database transactions for stock changes
-- [ ] FEFO batch selection logic
-- [ ] API endpoints for inventory/consumption
-- [ ] Integration tests
-
-### Frontend Tasks
-- [ ] Hospital inventory page (batch table with expandable rows)
-- [ ] Inventory adjustment modal
-- [ ] Consumption recording form
-- [ ] Consumption history table
-- [ ] Stock levels dashboard cards
-- [ ] Batch expiry indicators
-- [ ] Reservation UI
-- [ ] Real-time stock updates (WebSocket)
-
-### Acceptance Criteria
-- [ ] Batch-level tracking with expiry
-- [ ] All movements logged
-- [ ] Consumption reduces available stock
-- [ ] Reservations prevent double-allocation
-- [ ] FEFO ordering works
-- [ ] Transactions prevent partial updates
-- [ ] Frontend reflects backend state
-
----
-
-## Phase 3: AI Intelligence (Days 11-15)
-
-### Goals
-- Demand forecasting (multiple algorithms)
-- Stockout prediction with risk scoring
-- Expiry intelligence and FEFO
-- Explainable AI recommendations
-
-### Backend Tasks
-- [ ] Forecasting algorithms (SMA, WMA, Holt-Winters, Ensemble)
-- [ ] Forecasting service with model evaluation
-- [ ] Stockout calculator (days of supply, probability)
-- [ ] Risk scorer (0-100 with levels)
-- [ ] Expiry analyzer (risk scoring, FEFO)
-- [ ] Explanation generator (natural language)
-- [ ] API endpoints for forecasting/expiry
-- [ ] Model evaluation on historical data
-- [ ] Unit tests for all algorithms
-- [ ] Integration tests for API
-
-### Frontend Tasks
-- [ ] Forecasting page (chart: actual vs predicted)
-- [ ] Stockout risk dashboard (color-coded cards)
-- [ ] Risk meter component (gauge visualization)
-- [ ] Expiry intelligence page
-- [ ] FEFO consumption order display
-- [ ] Explanation panel for each recommendation
-- [ ] Model comparison view
-- [ ] Confidence intervals on charts
-
-### Acceptance Criteria
-- [ ] Forecasts generated for multiple horizons
-- [ ] Ensemble outperforms individual models
-- [ ] Risk scores match clinical intuition
-- [ ] Explanations are human-readable
-- [ ] Model evaluation runs automatically
-- [ ] Charts show confidence intervals
-- [ ] All calculations deterministic
-
----
-
-## Phase 4: Redistribution (Days 16-19)
-
-### Goals
-- Transfer proposal workflow
-- Smart donor-recipient matching
-- Business rule validation
-- Approval/dispatch/receive flow
-
-### Backend Tasks
-- [ ] Transfer model + items + status workflow
-- [ ] Redistribution service (matching, optimization)
-- [ ] Donor eligibility (protected stock enforcement)
-- [ ] Recipient need calculation
-- [ ] Transfer validator (all business rules)
-- [ ] Approval workflow (draft → pending → approved → dispatched → received)
-- [ ] Dispatch/receive with batch tracking
-- [ ] Partial receive handling
-- [ ] Duplicate approval prevention
-- [ ] API endpoints for full workflow
-- [ ] Integration tests for all transitions
-
-### Frontend Tasks
-- [ ] Redistribution center (split view: recommendations | builder)
-- [ ] Smart recommendation cards
-- [ ] Transfer builder wizard (medicine → batches → review)
-- [ ] Real-time validation feedback
-- [ ] Transfer list with status filters
-- [ ] Transfer detail with timeline
-- [ ] Approve/reject/dispatch/receive actions
-- [ ] Batch selection with FEFO ordering
-- [ ] Transport time/cost calculator
-
-### Acceptance Criteria
-- [ ] Recommendations match example calculation
-- [ ] All business rules enforced
-- [ ] Workflow states transition correctly
-- [ ] Partial receives tracked
-- [ ] No duplicate approvals possible
-- [ ] Batch numbers preserved
-- [ ] Audit trail complete
-
----
-
-## Phase 5: Procurement (Days 20-22)
-
-### Goals
-- AI-driven procurement planning
-- Reorder point and EOQ calculations
-- Supplier management
-- Order consolidation
-
-### Backend Tasks
-- [ ] Procurement model + status workflow
-- [ ] Procurement service (planning, optimization)
-- [ ] Reorder point calculator
-- [ ] EOQ calculator
-- [ ] Supplier model + CRUD
-- [ ] Order consolidation logic
-- [   ] Budget constraint handling
-- [ ] API endpoints
-- [ ] Integration tests
-
-### Frontend Tasks
-- [ ] Procurement planning page
-- [ ] AI-generated plan review
-- [ ] Purchase order creation
-- [ ] Supplier management
-- [ ] Order tracking
-
-### Acceptance Criteria
-- [ ] Plans cover network demand
-- [ ] EOQ and reorder points calculated
-- [ ] Orders consolidated by supplier
-- [ ] Budget constraints respected
-
----
-
-## Phase 6: Emergency Simulator (Days 23-25)
-
-### Goals
-- Scenario configuration
-- Isolated simulation engine
-- Results visualization
-- Actionable insights
-
-### Backend Tasks
-- [ ] Simulation model + config JSON
-- [ ] Simulator service (initialization, daily step)
-- [ ] Demand surge, supply disruption, facility outage types
-- [ ] Combined scenarios
-- [ ] Emergency response triggers
-- [ ] Results aggregation
-- [ ] API endpoints (create, run, results)
-- [ ] Auto-cleanup job
-- [ ] Integration tests
-
-### Frontend Tasks
-- [ ] Scenario builder form
-- [ ] Running simulation progress
-- [ ] Results dashboard (summary cards)
-- [ ] Hospital comparison table
-- [ ] Medicine impact heatmap
-- [ ] Transfer network Sankey diagram
-- [ ] Daily timeline charts
-- [ ] Export results
-
-### Acceptance Criteria
-- [ ] Scenarios run in isolation
-- [ ] Results match manual calculation
-- [ ] Visualizations are interactive
-- [ ] Cleanup works automatically
-
----
-
-## Phase 7: Network Map (Days 26-28)
-
-### Goals
-- Interactive hospital network map
-- Real-time status visualization
-- Transfer route animation
-- Distance matrix
-
-### Backend Tasks
-- [ ] Network map service (hospital geo data)
-- [ ] Distance matrix calculation (OSRM or haversine)
-- [ ] Transfer visualization data
-- [ ] API endpoints
-
-### Frontend Tasks
-- [ ] Leaflet map component
-- [ ] Hospital markers (clustered, color-coded)
-- [ ] Transfer arcs (animated)
-- [ ] Sidebar with filters/legend
-- [ ] Popup with quick actions
-- [ ] Responsive map container
-- [ ] Dark mode map tiles
-
-### Acceptance Criteria
-- [ ] Map loads with all hospitals
-- [ ] Markers reflect real-time status
-- [ ] Transfers animate correctly
-- [ ] Clusters work at all zoom levels
-- [ ] Mobile responsive
-
----
-
-## Phase 8: Analytics & Reporting (Days 29-31)
-
-### Goals
-- Executive dashboard
-- Trend analysis
-- Report generation
-- Data export
-
-### Backend Tasks
-- [ ] Analytics service (aggregations)
-- [ ] Dashboard KPIs endpoint
-- [ ] Trend data endpoints
-- [ ] Report endpoints (stockout, expiry, transfers)
-- [ ] Export service (CSV/Excel)
-- [ ] Scheduled reports (optional)
-
-### Frontend Tasks
-- [ ] Main dashboard (KPIs, charts, alerts)
-- [ ] Analytics page (trends, comparisons)
-- [ ] Report builder
-- [ ] Export buttons
-- [ ] Date range pickers
-- [ ] Chart library integration (Recharts)
-
-### Acceptance Criteria
-- [ ] Dashboard loads in <2s
-- [ ] All metrics dynamic (no hardcoding)
-- [ ] Exports match on-screen data
-- [ ] Charts responsive
-
----
-
-## Phase 9: Polish & Testing (Days 32-33)
-
-### Goals
-- End-to-end testing
-- Bug fixes
-- Performance optimization
-- Documentation completion
-
-### Tasks
-- [ ] Playwright E2E tests for critical flows
-- [ ] Load testing (locust/k6)
-- [ ] Accessibility audit
-- [ ] Security scan
-- [ ] Cross-browser testing
-- [ ] Mobile responsiveness
-- [ ] Update all documentation
-- [ ] Create user guide
-- [ ] Prepare demo script
-- [ ] Final demo recording
-
-### Acceptance Criteria
-- [ ] All E2E tests pass
-- [ ] No critical/high bugs
-- [ ] API responds <200ms p95
-- [ ] Lighthouse score >90
-- [ ] Documentation complete
-
----
-
-## Resource Allocation
-
-### Team Roles (Suggested)
-| Role | Phases |
-|------|--------|
-| Backend Lead | All |
-| Frontend Lead | All |
-| AI/ML Engineer | 3, 4, 5 |
-| Full-stack Developer | 1, 2, 4, 6, 7, 8 |
-| DevOps/Infra | 0, 9 |
-| QA/Testing | 2, 3, 4, 5, 6, 7, 8, 9 |
-
-### Parallel Work Streams
-- Backend and frontend can work in parallel after API contracts defined
-- AI algorithms can be developed independently with mock data
-- Map and simulator can be built in parallel with core features
-
----
-
-## Risk Mitigation
-
-| Risk | Likelihood | Impact | Mitigation |
-|------|------------|--------|------------|
-| Forecasting accuracy low | Medium | High | Multiple models, ensemble, continuous evaluation |
-| Transfer validation complex | High | High | Comprehensive unit tests, clear rules doc |
-| Simulation performance | Medium | Medium | Optimize daily step, limit hospitals/medicines |
-| Map rendering slow | Low | Medium | Marker clustering, canvas renderer |
-| Scope creep | High | High | Strict phase gates, change request process |
-| Integration issues | Medium | High | Contract testing, shared types |
-
----
-
-## Success Metrics
-
-### Technical
-- [ ] All tests pass (unit >90%, integration >85%, E2E 100%)
-- [ ] API latency p95 < 200ms
-- [ ] Forecast MAPE < 25%
-- [ ] Zero critical security findings
-- [ ] Lighthouse score > 90
-
-### Functional
-- [ ] Complete transfer workflow works
-- [ ] Simulator produces valid results
-- [ ] Dashboard shows real data
-- [ ] All CRUD operations functional
-- [ ] Role permissions enforced
-
-### Demo Ready
-- [ ] 10 hospitals with realistic data
-- [ ] 50+ medicines across categories
-- [ ] 90 days consumption history
-- [ ] 3+ transfer scenarios demoed
-- [ ] 1 simulation scenario completed
-- [ ] Map shows live network
+## Phase 0: Architecture & Documentation Alignment (Current Stage)
+- Finalize `CLAUDE.md` and all `docs/*.md` architecture specifications (`SUPABASE.md`, `DATABASE.md`, `AUTHENTICATION.md`, `RLS_POLICIES.md`, `BACKEND.md`, `FRONTEND.md`, `API_CONTRACT.md`, `SECURITY.md`, `TESTING.md`, `DEPLOYMENT.md`, `DEVELOPMENT_PLAN.md`, `PROGRESS.md`).
+- Resolve missing product/environment decisions (Supabase project details, JWT verification mode, `VIEWER` tenant scope, `supabase/migrations/` mirror policy).
+- Define `.env.example` templates with placeholder variables only.
+
+## Phase 1: Supabase Infrastructure & Environment Setup
+- Initialize `supabase/` directory (`config.toml`, `seed.sql`, `migrations/` policy).
+- Provision Supabase project (or local `supabase start` CLI stack), configure Auth (disable open public signup in prod), create private Storage buckets (`csv-imports`, `report-exports`), and enable Realtime on `alerts` and `transfers` only.
+- Configure `DATABASE_URL` (runtime pooled/session) and `DIRECT_DATABASE_URL` (direct `:5432` for Alembic).
+
+## Phase 2: Database Schema, Alembic & PostgreSQL RLS Foundation
+- Align `backend/app/models/` (`public.users` linked 1:1 to `auth.users(id)`, removing `password_hash`, plus all domain tables including `simulations`, `sim_inventory`, `import_jobs`, `audit_logs`).
+- Remove legacy SQLite fallbacks in `backend/app/core/database.py` and configure `asyncpg` + Supavisor settings + transaction-scoped RLS context (`SET LOCAL ROLE authenticated` + `request.jwt.claims`).
+- Author authoritative Alembic baseline/upgrade migrations creating all tables, constraints, indexes, SQL helper functions (`app_user_role()`, `app_user_hospital_id()`, `is_network_admin()`, `can_write_hospital()`), and PostgreSQL RLS policies (`docs/RLS_POLICIES.md`).
+- Add `backend/app/repositories/` layer cleanly encapsulating SQLAlchemy queries and `SELECT ... FOR UPDATE` locking.
+- Seed Supabase `auth.users` + `public.users` + sample hospital/medicine/inventory data via server-side script.
+
+## Phase 3: Supabase Auth & FastAPI Security Layer
+- Replace custom bcrypt/JWT-minting login & refresh-cookie endpoints with **Supabase JWT cryptographic verification** (JWKS / `SUPABASE_JWT_SECRET`, `exp`, `iss`, `aud="authenticated"`).
+- Implement `get_current_user` resolving `role`, `hospital_id`, and `is_active` strictly from `public.users` (ignoring frontend role claims or `user_metadata`).
+- Implement `GET /api/v1/auth/me` and Admin user management endpoints (`POST /users`, `PATCH /users/{id}`) backed by `SUPABASE_SERVICE_ROLE_KEY` server-side only.
+- Update frontend `lib/supabase.js`, `AuthContext.jsx`, `Login.jsx`, and Axios interceptors (`api.js`) to authenticate via `@supabase/supabase-js` and hydrate roles from `/api/v1/auth/me`.
+
+## Phase 4: Core Operational Modules, Transactions & Concurrency Locks
+- Wire `hospitals`, `medicines`, `suppliers`, `inventory_batches`, `consumption`, `reservations`, and `stock_movements` strictly through `services/` -> `repositories/` using RLS-enforced PostgreSQL sessions.
+- Enforce explicit PostgreSQL transactions + `SELECT ... FOR UPDATE` (`ORDER BY expiry_date ASC, id ASC`) across FEFO consumption, reservation, transfer dispatch, and transfer receipt.
+- Eliminate N+1 query bottlenecks (batch loading in procurement/dashboard repositories).
+
+## Phase 5: AI/ML Engine, Redistribution, Procurement & Isolated Simulator
+- Validate Pandas, NumPy, and Scikit-learn pipelines (`forecaster.py`, `stockout_predictor.py`, `expiry_analyzer.py`, `redistribution_optimizer.py`, `procurement_planner.py`).
+- Align API routes cleanly with `docs/API_CONTRACT.md` (fixing route drift across `/analytics/*`, `/redistribution/*`, `/network-map/*`, `/simulator/*`).
+- Verify `simulations` and `sim_inventory` persistence in PostgreSQL and confirm zero writes to `inventory_batches`.
+- Ensure any optional LLM assistant (`assistant_service.py`) is strictly read-only over verified DB/ML data and never invents inventory values or modifies stock.
+
+## Phase 6: Supabase Storage & Selective Realtime Integration
+- Implement CSV inventory import archival in private `csv-imports` bucket + transactional FastAPI validation (`import_jobs`).
+- Implement analytics/report export upload to private `report-exports` bucket returning short-lived signed URLs.
+- Wire selective frontend Supabase Realtime listeners (`useRealtimeAlerts.js`, `useRealtimeTransfers.js`) enforcing PostgreSQL RLS without custom FastAPI WebSockets.
+
+## Phase 7: Frontend Polish & Complete API Integration
+- Connect all React pages (`Dashboard`, `Inventory`, `Consumption`, `Forecasting`, `Expiry`, `Redistribution`, `Procurement`, `Simulator`, `NetworkMap`, `Analytics`, `Alerts`, `AdminUsers`) cleanly to aligned FastAPI endpoints and `/auth/me` RBAC guards.
+- Fix existing hook param bugs (`useAnalytics.js` query params, `Forecasting.jsx` payload alignment).
+
+## Phase 8: PostgreSQL RLS, Concurrency, Unit & E2E Verification
+- Write and pass backend PostgreSQL integration tests: `test_auth_jwt.py`, `test_rls_isolation.py`, `test_concurrency_locks.py`, `test_simulation_isolation.py`.
+- Configure and pass Vitest frontend unit tests + Playwright E2E tests + ESLint.
+- Verify CI pipeline runs `alembic upgrade head` against clean PostgreSQL 16 and scans frontend bundles for zero leaked server secrets.
+
+## Phase 9: Staging & Production Deployment
+- Provision production Supabase project, run `alembic upgrade head` over `DIRECT_DATABASE_URL`, deploy FastAPI containers and Vite static bundle, and verify `/health/ready`, CSP headers, backups/PITR, and audit logging.

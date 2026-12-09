@@ -43,8 +43,6 @@ export function NotificationProvider({ children }) {
     if (!permissionGranted) return
 
     const notification = new Notification(title, {
-      icon: '/favicon.ico',
-      badge: '/favicon.ico',
       ...options,
     })
 

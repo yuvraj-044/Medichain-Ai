@@ -1,7 +1,9 @@
 import axios from 'axios'
+import { resolveStandaloneResponse } from '../data/standaloneAdapter'
 
 // Relative base URL works through Vite dev proxy and same-origin Nginx in production.
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+const STANDALONE_ONLY = import.meta.env.VITE_STANDALONE_MODE === 'true'
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -55,6 +57,15 @@ const processQueue = (error, token = null) => {
 
 api.interceptors.request.use(
   (config) => {
+    if (STANDALONE_ONLY) {
+      config.adapter = async (cfg) => ({
+        ...resolveStandaloneResponse(cfg),
+        statusText: 'OK',
+        headers: {},
+        config: cfg,
+      })
+      return config
+    }
     const accessToken = getAccessToken()
     if (accessToken) {
       config.headers.Authorization = `Bearer ${accessToken}`
@@ -69,6 +80,17 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config
     const url = originalRequest?.url || ''
+
+    // Use standalone dataset ONLY when explicitly enabled via VITE_STANDALONE_MODE=true
+    if (STANDALONE_ONLY && (!error.response || error.response.status >= 502)) {
+      const fallback = resolveStandaloneResponse(originalRequest || {})
+      return {
+        ...fallback,
+        statusText: 'OK (Standalone Mode)',
+        headers: {},
+        config: originalRequest,
+      }
+    }
 
     if (
       error.response?.status === 401 &&

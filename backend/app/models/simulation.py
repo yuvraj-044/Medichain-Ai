@@ -72,7 +72,7 @@ class Simulation(BaseModel):
     sim_inventory: Mapped[List["SimInventory"]] = relationship(
         "SimInventory",
         back_populates="simulation",
-        lazy="selectin",
+        lazy="select",
         cascade="all, delete-orphan",
     )
 

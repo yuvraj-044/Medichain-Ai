@@ -467,7 +467,7 @@ async def create_purchase_order(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if current_user.role not in [UserRole.SUPER_ADMIN, UserRole.NETWORK_ADMIN, UserRole.HOSPITAL_MANAGER, UserRole.PHARMACY_STAFF]:
+    if current_user.role not in [UserRole.SUPER_ADMIN, UserRole.NETWORK_ADMIN, UserRole.HOSPITAL_MANAGER, UserRole.PHARMACY_STAFF, UserRole.PROCUREMENT_OFFICER]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
 
     unit_cost_dec = Decimal(str(payload.unit_cost)) if payload.unit_cost is not None else Decimal("10.00")
@@ -502,7 +502,7 @@ async def approve_purchase_order(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if current_user.role not in [UserRole.SUPER_ADMIN, UserRole.NETWORK_ADMIN, UserRole.HOSPITAL_MANAGER]:
+    if current_user.role not in [UserRole.SUPER_ADMIN, UserRole.NETWORK_ADMIN, UserRole.HOSPITAL_MANAGER, UserRole.PROCUREMENT_OFFICER]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
 
     res = await db.execute(
@@ -528,7 +528,7 @@ async def cancel_purchase_order(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if current_user.role not in [UserRole.SUPER_ADMIN, UserRole.NETWORK_ADMIN, UserRole.HOSPITAL_MANAGER]:
+    if current_user.role not in [UserRole.SUPER_ADMIN, UserRole.NETWORK_ADMIN, UserRole.HOSPITAL_MANAGER, UserRole.PROCUREMENT_OFFICER]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
 
     res = await db.execute(
@@ -596,7 +596,7 @@ async def create_supplier(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if current_user.role not in [UserRole.SUPER_ADMIN, UserRole.NETWORK_ADMIN]:
+    if current_user.role not in [UserRole.SUPER_ADMIN, UserRole.NETWORK_ADMIN, UserRole.PROCUREMENT_OFFICER]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
 
     supplier = Supplier(

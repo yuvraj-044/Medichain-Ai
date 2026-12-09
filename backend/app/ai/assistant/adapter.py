@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 class LLMProvider(str, Enum):
     """Supported LLM providers"""
+    GROQ = "groq"
     OPENAI = "openai"
     ANTHROPIC = "anthropic"
     GEMINI = "gemini"
@@ -337,6 +338,84 @@ class GeminiAdapter(LLMAdapter):
             )
 
 
+class GroqAdapter(LLMAdapter):
+    """Groq Cloud REST API adapter (OpenAI-compatible endpoint)"""
+
+    def __init__(
+        self,
+        model: str = "llama-3.3-70b-versatile",
+        api_key: Optional[str] = None,
+        **kwargs
+    ):
+        super().__init__(model, **kwargs)
+        self.api_key = api_key or os.getenv("GROQ_API_KEY")
+
+    @property
+    def provider(self) -> LLMProvider:
+        return LLMProvider.GROQ
+
+    async def is_available(self) -> bool:
+        return bool(self.api_key)
+
+    async def generate(
+        self,
+        messages: List[LLMMessage],
+        temperature: float = 0.3,
+        max_tokens: int = 2000,
+        **kwargs
+    ) -> LLMResponse:
+        if not self.api_key:
+            return LLMResponse(
+                content="",
+                provider=self.provider,
+                model=self.model,
+                success=False,
+                error="GROQ_API_KEY not configured",
+            )
+
+        try:
+            import httpx
+            payload = {
+                "model": self.model,
+                "messages": [{"role": m.role, "content": m.content} for m in messages],
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+            }
+            headers = {
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            }
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                resp = await client.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers=headers,
+                    json=payload,
+                )
+                resp.raise_for_status()
+                data = resp.json()
+
+            choices = data.get("choices", [])
+            text = choices[0].get("message", {}).get("content", "") if choices else ""
+            usage = data.get("usage", {})
+            return LLMResponse(
+                content=text,
+                provider=self.provider,
+                model=self.model,
+                tokens_used=usage.get("total_tokens"),
+                success=bool(text),
+                error=None if text else "Empty response from Groq",
+            )
+        except Exception as e:
+            logger.error(f"Groq generation failed: {e}")
+            return LLMResponse(
+                content="",
+                provider=self.provider,
+                model=self.model,
+                success=False,
+                error=str(e),
+            )
+
+
 class RuleBasedAdapter(LLMAdapter):
     """Rule-based fallback adapter - no external API required"""
 
@@ -644,7 +723,9 @@ def create_llm_adapter(
     """
     provider_lower = provider.lower()
 
-    if provider_lower == "openai":
+    if provider_lower == "groq":
+        return GroqAdapter(model=model or "llama-3.3-70b-versatile", **kwargs)
+    elif provider_lower == "openai":
         return OpenAIAdapter(model=model or "gpt-4o", **kwargs)
     elif provider_lower == "anthropic":
         return AnthropicAdapter(model=model or "claude-3-5-sonnet-20241022", **kwargs)

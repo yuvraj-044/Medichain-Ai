@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Query, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import (
-    get_db, get_current_user, require_permission,
+    get_db, get_current_user, require_permission, enforce_hospital_access,
 )
 from app.schemas.common import PaginationMeta, SuccessMeta
 from app.services.consumption_service import ConsumptionService
@@ -43,6 +43,7 @@ async def record_consumption(
     current_user: User = Depends(require_permission("consumption:write")),
 ) -> ConsumptionResponse:
     """POST /consumption - Record consumption"""
+    enforce_hospital_access(current_user, request.hospital_id)
     service = ConsumptionService(db)
     try:
         result = await service.record_consumption(request, current_user.id)
@@ -78,9 +79,10 @@ async def get_consumption_history(
     current_user: User = Depends(require_permission("consumption:read")),
 ) -> ConsumptionListResponse:
     """GET /consumption - List consumption records"""
+    scoped_hospital_id = enforce_hospital_access(current_user, hospital_id)
     service = ConsumptionService(db)
     items, total = await service.get_consumption_history(
-        hospital_id=hospital_id,
+        hospital_id=scoped_hospital_id,
         medicine_id=medicine_id,
         department=department,
         start_date=start_date,
@@ -110,17 +112,24 @@ async def get_consumption_history(
     description="Get consumption statistics, daily series, and department breakdown for forecasting"
 )
 async def get_consumption_summary(
-    hospital_id: UUID = Query(..., description="Hospital ID"),
-    medicine_id: UUID = Query(..., description="Medicine ID"),
+    hospital_id: Optional[UUID] = Query(None, description="Hospital ID"),
+    medicine_id: Optional[UUID] = Query(None, description="Medicine ID"),
     days: int = Query(90, ge=1, le=365, description="Number of days to analyze"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("consumption:read")),
 ) -> ConsumptionSummaryResponse:
     """GET /consumption/summary - Consumption summary for forecasting"""
+    scoped_hospital_id = enforce_hospital_access(current_user, hospital_id)
+    target_hospital_id = scoped_hospital_id or hospital_id or current_user.hospital_id
+    if not target_hospital_id or not medicine_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Both hospital_id and medicine_id are required to compute a consumption summary",
+        )
     service = ConsumptionService(db)
     try:
         summary = await service.get_consumption_summary(
-            hospital_id=hospital_id,
+            hospital_id=target_hospital_id,
             medicine_id=medicine_id,
             days=days,
         )

@@ -1,210 +1,132 @@
-# MediChain AI - Frontend Architecture
+# MediChain AI — Frontend Architecture (React + Vite + Tailwind CSS + Supabase)
 
-## Tech Stack
-- **Framework**: React 18+ with Vite
-- **Language**: JavaScript (ES6+)
-- **Styling**: Tailwind CSS
-- **Charts**: Recharts
-- **Routing**: React Router v6
-- **HTTP Client**: Axios
-- **State Management**: React Context + useReducer (no Redux)
-- **Maps**: Leaflet + React-Leaflet
-- **Forms**: React Hook Form + Zod validation
-- **Notifications**: React Hot Toast
-- **Date Handling**: date-fns
-- **Testing**: Vitest + React Testing Library + Playwright
+## 1. Overview
 
-## Project Structure
+The MediChain AI frontend is a single-page React 18 application built with **Vite** and **Tailwind CSS**, using:
+- **Supabase JS (`@supabase/supabase-js`)** for user authentication/sessions and selective Realtime subscriptions (`alerts`, `transfers`)
+- **FastAPI REST API (`/api/v1/*`)** via Axios for all domain data, operational mutations, forecasting, redistribution optimization, procurement plans, simulations, and analytics
+- **Recharts** and **Leaflet** for analytical time-series visualization and interactive geospatial hospital network mapping
+
+---
+
+## 2. Frontend Folder Structure
+
 ```
 frontend/
-├── public/
-├── src/
-│   ├── components/          # Reusable UI components
-│   │   ├── common/          # Buttons, inputs, modals, tables, cards
-│   │   ├── layout/          # Header, sidebar, footer, page wrapper
-│   │   ├── charts/          # Chart components (line, bar, pie, heatmap)
-│   │   ├── maps/            # Map components
-│   │   └── forms/           # Form components
-│   ├── pages/               # Page components (route-level)
-│   │   ├── Dashboard/
-│   │   ├── Hospitals/
-│   │   ├── Medicines/
-│   │   ├── Inventory/
-│   │   ├── Consumption/
-│   │   ├── Forecasting/
-│   │   ├── Expiry/
-│   │   ├── Redistribution/
-│   │   ├── Procurement/
-│   │   ├── Simulator/
-│   │   ├── NetworkMap/
-│   │   ├── Analytics/
-│   │   ├── Settings/
-│   │   └── Auth/
-│   ├── hooks/               # Custom React hooks
-│   │   ├── useAuth.js
-│   │   ├── useApi.js
-│   │   ├── useHospitals.js
-│   │   ├── useMedicines.js
-│   │   ├── useInventory.js
-│   │   ├── useForecasting.js
-│   │   └── useWebSocket.js
-│   ├── services/            # API service layer
-│   │   ├── api.js           # Axios instance + interceptors
-│   │   ├── authService.js
-│   │   ├── hospitalService.js
-│   │   ├── medicineService.js
-│   │   ├── inventoryService.js
-│   │   ├── forecastingService.js
-│   │   ├── redistributionService.js
-│   │   └── procurementService.js
-│   ├── contexts/            # React Context providers
-│   │   ├── AuthContext.jsx
-│   │   ├── HospitalContext.jsx
-│   │   └── NotificationContext.jsx
-│   ├── utils/               # Utility functions
-│   │   ├── formatters.js
-│   │   ├── validators.js
-│   │   ├── constants.js
-│   │   └── helpers.js
-│   ├── types/               # JSDoc type definitions
-│   ├── styles/              # Global styles, Tailwind config
-│   ├── App.jsx
-│   ├── main.jsx
-│   └── routes.jsx
+├── .env.example
 ├── index.html
 ├── package.json
-├── vite.config.js
 ├── tailwind.config.js
-├── postcss.config.js
-├── jsconfig.json
-└── .env.example
+├── vite.config.js
+└── src/
+    ├── main.jsx
+    ├── App.jsx
+    ├── styles/
+    │   └── index.css
+    ├── lib/
+    │   └── supabase.js              # Initialized with VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY ONLY
+    ├── contexts/
+    │   ├── AuthContext.jsx          # Supabase session + authoritative /auth/me user/role hydration
+    │   └── AlertContext.jsx         # Unread alerts state + selective Supabase Realtime channel
+    ├── services/
+    │   ├── api.js                   # Axios instance attaching Supabase access_token Bearer JWT
+    │   ├── hospitalService.js
+    │   ├── medicineService.js
+    │   ├── inventoryService.js
+    │   ├── consumptionService.js
+    │   ├── forecastingService.js
+    │   ├── expiryService.js
+    │   ├── transferService.js
+    │   ├── procurementService.js
+    │   ├── simulatorService.js
+    │   ├── networkMapService.js
+    │   ├── analyticsService.js
+    │   └── importExportService.js
+    ├── hooks/
+    │   ├── useAuth.js
+    │   ├── useApi.js
+    │   ├── useRealtimeAlerts.js     # Selective Realtime subscription on public.alerts
+    │   └── useRealtimeTransfers.js  # Selective Realtime subscription on public.transfers
+    ├── components/
+    │   ├── common/
+    │   ├── layout/
+    │   ├── charts/
+    │   ├── map/
+    │   └── modals/
+    ├── pages/
+    │   ├── Login.jsx
+    │   ├── Dashboard.jsx
+    │   ├── Inventory.jsx
+    │   ├── Consumption.jsx
+    │   ├── Forecasting.jsx
+    │   ├── Expiry.jsx
+    │   ├── Redistribution.jsx
+    │   ├── Procurement.jsx
+    │   ├── Simulator.jsx
+    │   ├── NetworkMap.jsx
+    │   ├── Analytics.jsx
+    │   ├── Hospitals.jsx
+    │   ├── Medicines.jsx
+    │   ├── Alerts.jsx
+    │   └── AdminUsers.jsx
+    └── utils/
 ```
 
-## Component Design Principles
+---
 
-### 1. Separation of Concerns
-- **Presentational Components**: Pure UI, no business logic, receive data via props
-- **Container Components**: Handle data fetching, state management, pass to presentational
-- **Custom Hooks**: Encapsulate reusable logic (data fetching, form handling, etc.)
+## 3. Authentication & Security Boundaries
 
-### 2. API Integration
-- All API calls through service layer (`src/services/`)
-- Axios instance with interceptors for auth, error handling, loading states
-- React Query / SWR not used - use custom `useApi` hook with `useReducer`
+### 3.1 Session Flow (`AuthContext.jsx`)
+1. On startup, `supabase.auth.getSession()` checks for an active Supabase Auth session and subscribes to `supabase.auth.onAuthStateChange(...)`.
+2. On login (`Login.jsx`), the frontend calls `supabase.auth.signInWithPassword({ email, password })`.
+3. Whenever a valid Supabase session exists, `AuthContext` immediately calls `GET /api/v1/auth/me` via `api.js` (which injects `Authorization: Bearer <session.access_token>`).
+4. **Authoritative Profile**: All UI role checks (`canApproveTransfers`, `canEditInventory`, `hospitalScope`) read from the `/api/v1/auth/me` response returned by FastAPI/PostgreSQL—**never** from client-editable `user_metadata` or hardcoded browser flags. UI route guards are purely UX convenience; real authorization is enforced by FastAPI and PostgreSQL RLS.
+5. On logout, `supabase.auth.signOut()` clears the Supabase session and resets local React state.
 
-### 3. State Management
-- **Global**: AuthContext (user, permissions), NotificationContext (toasts)
-- **Feature-level**: Context per major module (HospitalContext, InventoryContext)
-- **Local**: useState/useReducer in components
-- **Server state**: Custom hooks with caching, refetching, optimistic updates
+### 3.2 Strict Secret Exclusion Rule
+- **NEVER** import, reference, or configure `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`, or PostgreSQL connection strings in `frontend/`.
+- Only **public/publishable** client keys are permitted:
 
-### 4. Styling
-- Tailwind CSS utility-first
-- Custom design system in `tailwind.config.js` (colors, spacing, typography)
-- Dark mode support via class strategy
-- Component variants via `clsx` or `tailwind-merge`
-
-### 5. Error Handling
-- API errors caught in service layer, transformed to standard format
-- Error boundaries for component crashes
-- User-friendly error messages via toast notifications
-- Loading skeletons for async data
-
-## Key Components
-
-### Layout Components
-- `AppLayout`: Main wrapper with sidebar, header, content area
-- `Sidebar`: Navigation menu with role-based visibility
-- `Header`: User menu, notifications, breadcrumbs
-- `PageHeader`: Title, actions, filters per page
-
-### Data Display
-- `DataTable`: Sortable, filterable, paginated, column visibility
-- `StatCard`: KPI display with trend indicator
-- `StatusBadge`: Color-coded status (success, warning, danger, info)
-- `ProgressRing`: Circular progress for completion rates
-
-### Charts (Recharts)
-- `LineChart`: Consumption trends, forecast vs actual
-- `BarChart`: Stock levels, expiry distribution
-- `AreaChart`: Inventory over time
-- `PieChart`: Medicine category distribution
-- `HeatmapChart`: Calendar-style risk heatmap
-- `SankeyChart`: Transfer flow visualization
-
-### Forms
-- `FormField`: Wrapper with label, error, help text
-- `SelectSearch`: Searchable select for large datasets
-- `DateRangePicker`: Preset ranges + custom
-- `BatchSelector`: Multi-select for batch operations
-
-### Maps
-- `HospitalMap`: Leaflet map with hospital markers
-- `TransferLayer`: Animated transfer routes
-- `ClusterMarkers`: Marker clustering for performance
-
-## Routing Structure
-```
-/                          -> Dashboard (default)
-/login                     -> Login page
-/register                  -> Register (admin only)
-/hospitals                 -> Hospital list
-/hospitals/:id             -> Hospital detail
-/hospitals/:id/inventory   -> Hospital inventory
-/medicines                 -> Medicine catalog
-/medicines/:id             -> Medicine detail
-/inventory                 -> Network inventory overview
-/inventory/:hospitalId     -> Hospital-specific inventory
-/consumption               -> Consumption tracking
-/consumption/:hospitalId   -> Hospital consumption
-/forecasting               -> Stockout predictions
-/forecasting/:hospitalId   -> Hospital forecasting
-/expiry                    -> Expiry intelligence
-/expiry/:hospitalId        -> Hospital expiry
-/redistribution            -> Transfer management
-/redistribution/proposals  -> Transfer proposals
-/redistribution/history    -> Transfer history
-/procurement               -> Procurement planning
-/simulator                 -> Emergency simulator
-/network-map               -> Hospital network map
-/analytics                 -> Analytics & reports
-/settings                  -> User/organization settings
-/profile                   -> User profile
-```
-
-## Authentication Flow
-1. Login → POST /api/v1/auth/login → JWT access + refresh tokens
-2. Access token stored in memory (not localStorage)
-3. Refresh token in httpOnly cookie
-4. Axios interceptor auto-refreshes on 401
-5. AuthContext provides user, permissions, login/logout methods
-6. Protected routes check permissions via `useAuth` hook
-
-## Environment Variables
 ```env
-VITE_API_BASE_URL=http://localhost:8000/api/v1
-VITE_WS_URL=ws://localhost:8000/ws
-VITE_MAP_DEFAULT_CENTER=[40.7128,-74.0060]
-VITE_MAP_DEFAULT_ZOOM=10
+# frontend/.env.example
+VITE_API_BASE_URL=/api/v1
+VITE_SUPABASE_URL=<SUPABASE_URL>
+VITE_SUPABASE_ANON_KEY=<SUPABASE_ANON_KEY>
 ```
 
-## Performance Considerations
-- Code splitting via React.lazy + Suspense per route
-- Virtualized lists for large datasets (react-window)
-- Memoization (React.memo, useMemo, useCallback) for expensive renders
-- Image optimization (WebP, lazy loading)
-- Bundle analysis via `vite-bundle-analyzer`
+---
 
-## Accessibility
-- Semantic HTML
-- ARIA labels for interactive elements
-- Keyboard navigation support
-- Focus management in modals
-- Color contrast compliance (WCAG AA)
-- Screen reader announcements for dynamic content
+## 4. API Communication vs. Direct Supabase Usage
 
-## Testing Strategy
-- **Unit**: Vitest for hooks, utils, pure components
-- **Integration**: React Testing Library for component interactions
-- **E2E**: Playwright for critical user flows (login, transfer creation, forecasting)
-- **Visual**: Storybook for component documentation (optional)
+| Action | Transport | Reason |
+|--------|-----------|--------|
+| Login, logout, password reset, token refresh | `@supabase/supabase-js` Auth | Supabase manages credentials and JWT rotation |
+| Live alert badges & transfer status banner updates | `@supabase/supabase-js` Realtime | Selective Postgres Changes on `alerts` and `transfers` (RLS-enforced) |
+| All domain reads & mutations (inventory, FEFO deductions, transfers, forecasting, procurement, simulator, analytics, CSV import) | FastAPI `/api/v1/*` via Axios | FastAPI owns all business rules, `SELECT FOR UPDATE` locking, ML/AI pipelines, and audit logs |
+| CSV report downloads | FastAPI -> Short-lived Supabase Storage signed URL | Enforces access control and prevents public bucket exposure |
+
+---
+
+## 5. Selective Supabase Realtime Integration
+
+```javascript
+// Conceptual pattern in src/hooks/useRealtimeAlerts.js
+const channel = supabase
+  .channel('hospital-alerts')
+  .on(
+    'postgres_changes',
+    { event: 'INSERT', schema: 'public', table: 'alerts' },
+    (payload) => onNewAlert(payload.new)
+  )
+  .subscribe();
+```
+- Because `public.alerts` and `public.transfers` enforce PostgreSQL RLS, Supabase Realtime delivers events strictly scoped to the authenticated user's `hospital_id` (or full network for `NETWORK_ADMIN` / `SUPER_ADMIN`).
+- Custom WebSocket endpoints on FastAPI (`/ws`) are removed/retired in favor of stateless FastAPI HTTP endpoints + selective Supabase Realtime.
+
+---
+
+## 6. UI & Performance Guidelines
+
+- Maintain `docs/UI_DESIGN.md` design system tokens, clear operational tables, status badges, and accessible contrast (`WCAG AA`).
+- Vite route-based code splitting for heavy views (`Simulator.jsx`, `NetworkMap.jsx`, `Analytics.jsx`).
+- Vite dev server proxies `/api` to FastAPI (`http://localhost:8000`) while Supabase Auth/Realtime traffic connects directly to `VITE_SUPABASE_URL` allowed in CSP headers (`docs/SECURITY.md`).

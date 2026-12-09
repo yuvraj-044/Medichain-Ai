@@ -6,9 +6,7 @@ import {
   YAxis,
   Tooltip,
   Legend,
-  ResponsiveContainer,
   ReferenceLine,
-  Cell,
 } from 'recharts'
 import { ChartContainer, CHART_COLOR_PALETTE, defaultChartProps, axisStyles, gridStyles, formatters } from './ChartWrapper'
 import { clsx } from 'clsx'
@@ -16,7 +14,7 @@ import { clsx } from 'clsx'
 export function BarChart({
   data = [],
   xKey = 'name',
-  series = [], // [{ key, name, color, radius, maxBarSize, minPointSize }]
+  series = [],
   xAxisConfig = {},
   yAxisConfig = {},
   height = 300,
@@ -29,16 +27,18 @@ export function BarChart({
   showYAxis = true,
   showTooltip = true,
   tooltipFormatter,
-  animate = true,
-  animationDuration = 500,
-  layout = 'vertical', // 'vertical' | 'horizontal'
+  animate = false,
+  animationDuration = 0,
+  layout = 'vertical', // 'vertical' = column chart (Recharts horizontal), 'horizontal' = horizontal bar chart (Recharts vertical)
   stacked = false,
   barGap = 6,
-  barCategoryGap = '20%',
-  maxBarSize = 50,
+  barCategoryGap = '22%',
+  maxBarSize = 48,
   referenceLines = [],
   ...props
 }) {
+  const isHorizontalBars = layout === 'horizontal'
+
   const renderedSeries = series.map((s, i) => {
     const color = s.color || CHART_COLOR_PALETTE[i % CHART_COLOR_PALETTE.length]
 
@@ -49,95 +49,76 @@ export function BarChart({
         name={s.name}
         stackId={stacked ? 'stack' : undefined}
         fill={color}
-        radius={s.radius || [4, 4, 0, 0]}
+        radius={s.radius || (isHorizontalBars ? [0, 6, 6, 0] : [6, 6, 0, 0])}
         maxBarSize={s.maxBarSize || maxBarSize}
         minPointSize={s.minPointSize}
-        animationDuration={animate ? animationDuration : 0}
-        yAxisId={s.yAxisId || 'left'}
-      >
-        {s.gradient && (
-          <Cell fill={`url(#gradient-${s.key})`} />
-        )}
-      </Bar>
+        isAnimationActive={animate}
+        animationDuration={animationDuration}
+        yAxisId={isHorizontalBars ? undefined : (s.yAxisId || 'left')}
+      />
     )
   })
 
-  // Gradient defs for bars with gradient
-  const gradientDefs = series
-    .filter(s => s.gradient)
-    .map((s, i) => (
-      <defs key={s.key}>
-        <linearGradient id={`gradient-${s.key}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={s.color || CHART_COLOR_PALETTE[i % CHART_COLOR_PALETTE.length]} stopOpacity={1} />
-          <stop offset="100%" stopColor={s.color || CHART_COLOR_PALETTE[i % CHART_COLOR_PALETTE.length]} stopOpacity={0.3} />
-        </linearGradient>
-      </defs>
-    ))
-
-  const isHorizontal = layout === 'horizontal'
-
   return (
-    <div className={clsx('w-full', className)}>
+    <div className={clsx('w-full min-w-0', className)}>
       {(title || subtitle) && (
         <div className="mb-3">
-          {title && <h3 className="text-base font-semibold text-neutral-900 dark:text-white">{title}</h3>}
-          {subtitle && <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">{subtitle}</p>}
+          {title && <h3 className="font-display text-base font-semibold text-[#221A1D]">{title}</h3>}
+          {subtitle && <p className="text-xs text-[#5B5052] mt-0.5">{subtitle}</p>}
         </div>
       )}
       <ChartContainer height={height}>
         <RechartsBarChart
           data={data}
-          layout={isHorizontal ? 'horizontal' : 'vertical'}
-          margin={defaultChartProps.margin}
+          layout={isHorizontalBars ? 'vertical' : 'horizontal'}
+          margin={isHorizontalBars ? { top: 10, right: 24, left: 16, bottom: 5 } : defaultChartProps.margin}
           barGap={barGap}
           barCategoryGap={barCategoryGap}
           {...props}
         >
-          {gradientDefs}
-            {showGrid && <CartesianGrid {...gridStyles} vertical={isHorizontal} />}
-            {referenceLines.map((line, i) => (
-              <ReferenceLine key={i} {...line} />
-            ))}
-            {showXAxis && (
-              <XAxis
-                dataKey={isHorizontal ? undefined : xKey}
-                type={isHorizontal ? 'number' : 'category'}
-                tickFormatter={xAxisConfig.tickFormatter}
-                interval={xAxisConfig.interval || 'preserveStartEnd'}
-                tickCount={xAxisConfig.tickCount}
+          {showGrid && <CartesianGrid {...gridStyles} vertical={isHorizontalBars} horizontal={!isHorizontalBars} />}
+          {referenceLines.map((line, i) => (
+            <ReferenceLine key={i} {...line} />
+          ))}
+          {showXAxis && (
+            <XAxis
+              dataKey={isHorizontalBars ? undefined : xKey}
+              type={isHorizontalBars ? 'number' : 'category'}
+              tickFormatter={xAxisConfig.tickFormatter || (isHorizontalBars ? formatters.compact : undefined)}
+              interval={xAxisConfig.interval ?? (isHorizontalBars ? undefined : 0)}
+              angle={xAxisConfig.angle ?? 0}
+              {...axisStyles}
+              {...xAxisConfig}
+            />
+          )}
+          {showYAxis && (
+            <>
+              <YAxis
+                yAxisId={isHorizontalBars ? undefined : 'left'}
+                type={isHorizontalBars ? 'category' : 'number'}
+                dataKey={isHorizontalBars ? xKey : undefined}
+                tickFormatter={yAxisConfig.tickFormatter || (isHorizontalBars ? undefined : formatters.compact)}
+                tickCount={isHorizontalBars ? undefined : (yAxisConfig.tickCount || 5)}
+                width={isHorizontalBars ? 140 : 52}
                 {...axisStyles}
-                {...xAxisConfig}
+                {...yAxisConfig}
               />
-            )}
-            {showYAxis && (
-              <>
+              {!isHorizontalBars && series.some((s) => s.yAxisId === 'right') && (
                 <YAxis
-                  yAxisId="left"
-                  type={isHorizontal ? 'category' : 'number'}
-                  dataKey={isHorizontal ? xKey : undefined}
-                  tickFormatter={yAxisConfig.tickFormatter || formatters.number}
-                  tickCount={yAxisConfig.tickCount || 5}
+                  yAxisId="right"
+                  orientation="right"
+                  type="number"
+                  tickFormatter={yAxisConfig.rightTickFormatter || formatters.compact}
+                  tickCount={yAxisConfig.rightTickCount || 5}
                   {...axisStyles}
-                  width={isHorizontal ? 120 : undefined}
-                  {...yAxisConfig}
+                  {...yAxisConfig.rightAxis}
                 />
-                {series.some(s => s.yAxisId === 'right') && (
-                  <YAxis
-                    yAxisId="right"
-                    orientation="right"
-                    type={isHorizontal ? 'category' : 'number'}
-                    dataKey={isHorizontal ? xKey : undefined}
-                    tickFormatter={yAxisConfig.rightTickFormatter || formatters.number}
-                    tickCount={yAxisConfig.rightTickCount || 5}
-                    {...axisStyles}
-                    {...yAxisConfig.rightAxis}
-                  />
-                )}
-              </>
-            )}
-            {showTooltip && <Tooltip content={defaultChartProps.tooltip.content} formatter={tooltipFormatter} />}
-            {showLegend && <Legend wrapper={defaultChartProps.legend.wrapper} />}
-            {renderedSeries}
+              )}
+            </>
+          )}
+          {showTooltip && <Tooltip content={defaultChartProps.tooltip.content} formatter={tooltipFormatter} />}
+          {showLegend && <Legend content={defaultChartProps.legend.wrapper} />}
+          {renderedSeries}
         </RechartsBarChart>
       </ChartContainer>
     </div>

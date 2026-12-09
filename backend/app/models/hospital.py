@@ -33,17 +33,17 @@ class Hospital(BaseModel):
     procurement_lead_times: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     deleted_at: Mapped[Optional[datetime]] = mapped_column(nullable=True, index=True)
 
-    # Relationships
-    users: Mapped[List["User"]] = relationship("User", back_populates="hospital", lazy="selectin")
-    inventory_batches: Mapped[List["InventoryBatch"]] = relationship("InventoryBatch", back_populates="hospital", lazy="selectin")
-    consumptions: Mapped[List["Consumption"]] = relationship("Consumption", back_populates="hospital", lazy="selectin")
-    stock_movements: Mapped[List["StockMovement"]] = relationship("StockMovement", back_populates="hospital", lazy="selectin")
-    reservations: Mapped[List["Reservation"]] = relationship("Reservation", back_populates="hospital", lazy="selectin")
-    transfers_from: Mapped[List["Transfer"]] = relationship("Transfer", foreign_keys="Transfer.from_hospital_id", back_populates="from_hospital", lazy="selectin")
-    transfers_to: Mapped[List["Transfer"]] = relationship("Transfer", foreign_keys="Transfer.to_hospital_id", back_populates="to_hospital", lazy="selectin")
-    procurements: Mapped[List["Procurement"]] = relationship("Procurement", back_populates="hospital", lazy="selectin")
-    alerts: Mapped[List["Alert"]] = relationship("Alert", back_populates="hospital", lazy="selectin")
-    sim_inventory: Mapped[List["SimInventory"]] = relationship("SimInventory", back_populates="hospital", lazy="selectin")
+    # Relationships (non-eager collections prevent cascading graph loads)
+    users: Mapped[List["User"]] = relationship("User", back_populates="hospital", lazy="select")
+    inventory_batches: Mapped[List["InventoryBatch"]] = relationship("InventoryBatch", back_populates="hospital", lazy="select")
+    consumptions: Mapped[List["Consumption"]] = relationship("Consumption", back_populates="hospital", lazy="select")
+    stock_movements: Mapped[List["StockMovement"]] = relationship("StockMovement", back_populates="hospital", lazy="select")
+    reservations: Mapped[List["Reservation"]] = relationship("Reservation", back_populates="hospital", lazy="select")
+    transfers_from: Mapped[List["Transfer"]] = relationship("Transfer", foreign_keys="Transfer.from_hospital_id", back_populates="from_hospital", lazy="select")
+    transfers_to: Mapped[List["Transfer"]] = relationship("Transfer", foreign_keys="Transfer.to_hospital_id", back_populates="to_hospital", lazy="select")
+    procurements: Mapped[List["Procurement"]] = relationship("Procurement", back_populates="hospital", lazy="select")
+    alerts: Mapped[List["Alert"]] = relationship("Alert", back_populates="hospital", lazy="select")
+    sim_inventory: Mapped[List["SimInventory"]] = relationship("SimInventory", back_populates="hospital", lazy="select")
 
     def __repr__(self) -> str:
         return f"<Hospital(id={self.id}, name={self.name})>"

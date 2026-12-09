@@ -1,7 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { Toaster } from 'react-hot-toast'
-import App from './App'
+import App from './App.jsx'
 import './styles/index.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
@@ -12,21 +12,23 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       toastOptions={{
         duration: 4000,
         style: {
-          background: 'var(--color-neutral-0)',
-          color: 'var(--color-neutral-900)',
-          boxShadow: 'var(--shadow-lg)',
-          border: '1px solid var(--color-neutral-200)',
+          background: '#FFFFFF',
+          color: '#221A1D',
+          border: '1px solid #E4D9CB',
+          borderRadius: '12px',
+          boxShadow: '0 4px 12px -2px rgba(34, 26, 29, 0.08)',
+          fontFamily: '"DM Sans", system-ui, sans-serif',
         },
         success: {
           iconTheme: {
-            primary: '#10b981',
-            secondary: 'white',
+            primary: '#542B35',
+            secondary: '#FAF7F2',
           },
         },
         error: {
           iconTheme: {
-            primary: '#ef4444',
-            secondary: 'white',
+            primary: '#A93838',
+            secondary: '#FFFFFF',
           },
         },
       }}

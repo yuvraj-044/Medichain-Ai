@@ -59,4 +59,19 @@ export const inventoryService = {
     const response = await api.get('/consumption', { params })
     return response.data?.data ?? response.data
   },
+  async importCsv(file) {
+    const formData = new FormData()
+    formData.append('file', file)
+    const response = await api.post('/inventory/import-csv', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+    return response.data
+  },
+  async exportCsv(params = {}) {
+    const response = await api.get('/inventory/export-csv', {
+      params,
+      responseType: 'blob',
+    })
+    return response.data
+  },
 }

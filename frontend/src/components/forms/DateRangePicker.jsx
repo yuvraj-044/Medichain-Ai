@@ -262,14 +262,14 @@ export function DateRangePicker({
               disabled={isDisabled || !currentMonth}
               className={clsx(
                 'relative w-full h-9 rounded-lg text-sm font-medium transition-colors',
-                !currentMonth && 'text-neutral-300 dark:text-neutral-600',
-                isDisabled && 'text-neutral-300 dark:text-neutral-600 cursor-not-allowed',
-                isStart && isEnd && 'bg-primary-600 text-white',
-                isStart && !isEnd && 'bg-primary-600 text-white rounded-r-none',
-                isEnd && !isStart && 'bg-primary-600 text-white rounded-l-none',
-                (inRange || isHovered) && !isStart && !isEnd && 'bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400',
-                !inRange && !isStart && !isEnd && 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800',
-                isHovered && 'bg-primary-100 dark:bg-primary-900/30'
+                !currentMonth && 'text-[#9A8E88]',
+                isDisabled && 'text-[#D1C3B3] cursor-not-allowed',
+                isStart && isEnd && 'bg-[#C87555] text-white',
+                isStart && !isEnd && 'bg-[#C87555] text-white rounded-r-none',
+                isEnd && !isStart && 'bg-[#C87555] text-white rounded-l-none',
+                (inRange || isHovered) && !isStart && !isEnd && 'bg-[#F0E5D8] text-[#542B35]',
+                !inRange && !isStart && !isEnd && 'text-[#221A1D] hover:bg-[#FAF7F2]',
+                isHovered && 'bg-[#F0E5D8]'
               )}
               aria-label={date.toLocaleDateString()}
               aria-selected={isStart || isEnd}
@@ -342,7 +342,7 @@ export function DateRangePicker({
           {isOpen && createPortal(
             <div
               ref={popperRef}
-              className="fixed z-50 mt-1 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-600 rounded-xl shadow-xl p-2 min-w-[600px]"
+              className="fixed z-50 mt-1 bg-white border border-[#E4D9CB] rounded-2xl shadow-xl p-3 min-w-[600px]"
               style={{
                 top: inputRef.current?.getBoundingClientRect().bottom + window.scrollY,
                 left: inputRef.current?.getBoundingClientRect().left + window.scrollX,

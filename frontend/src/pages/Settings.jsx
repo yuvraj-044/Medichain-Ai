@@ -4,7 +4,6 @@ import {
   Bell,
   Shield,
   Palette,
-  Globe,
   Database,
   Key,
   Mail,
@@ -13,9 +12,17 @@ import {
   AlertCircle,
   CheckCircle,
   Loader2,
+  Users,
+  Plus,
+  Clock,
+  Package,
+  Truck,
+  BarChart2,
+  Zap,
 } from 'lucide-react'
-import { clsx } from 'clsx'
 import { useAuth } from '../contexts/AuthContext'
+import { api } from '../services/api'
+import { hospitalService } from '../services'
 import { useSettings, useNotificationPreferences } from '../hooks'
 import {
   Card,
@@ -31,6 +38,7 @@ import {
   Tab,
   TabPanel,
 } from '../components/common'
+import toast from 'react-hot-toast'
 
 export default function Settings() {
   const { user, updateProfile } = useAuth()
@@ -77,12 +85,92 @@ export default function Settings() {
     session_timeout: 30,
     api_key: '',
   })
+  const [passwordForm, setPasswordForm] = useState({
+    current_password: '',
+    new_password: '',
+    confirm_password: '',
+  })
+  const isAdmin = ['SUPER_ADMIN', 'NETWORK_ADMIN'].includes(user?.role)
+  const [usersList, setUsersList] = useState([])
+  const [hospitalsList, setHospitalsList] = useState([])
+  const [showCreateUserModal, setShowCreateUserModal] = useState(false)
+  const [newUserForm, setNewUserForm] = useState({
+    email: '',
+    full_name: '',
+    password: '',
+    role: 'PHARMACY_STAFF',
+    hospital_id: '',
+  })
+
+  const loadAdminData = async () => {
+    if (!isAdmin) return
+    try {
+      const [uRes, hRes] = await Promise.all([
+        api.get('/users', { params: { size: 50 } }),
+        hospitalService.list({ size: 100 }),
+      ])
+      setUsersList(uRes.data?.data || [])
+      setHospitalsList(Array.isArray(hRes) ? hRes : hRes?.data || [])
+    } catch {
+      setUsersList([])
+    }
+  }
+
+  useEffect(() => {
+    loadAdminData()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin])
+
+  const handlePasswordChange = async (e) => {
+    e.preventDefault()
+    if (passwordForm.new_password !== passwordForm.confirm_password) {
+      toast.error('New passwords do not match')
+      return
+    }
+    try {
+      await api.post('/auth/change-password', {
+        current_password: passwordForm.current_password,
+        new_password: passwordForm.new_password,
+      })
+      toast.success('Password updated successfully')
+      setPasswordForm({ current_password: '', new_password: '', confirm_password: '' })
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Password update failed')
+    }
+  }
+
+  const handleCreateUser = async (e) => {
+    e.preventDefault()
+    try {
+      await api.post('/users', {
+        ...newUserForm,
+        hospital_id: newUserForm.hospital_id || null,
+      })
+      toast.success('Team account created')
+      setShowCreateUserModal(false)
+      setNewUserForm({ email: '', full_name: '', password: '', role: 'PHARMACY_STAFF', hospital_id: '' })
+      loadAdminData()
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to create user')
+    }
+  }
+
+  const handleRoleUpdate = async (userId, updates) => {
+    try {
+      await api.patch(`/users/${userId}`, updates)
+      toast.success('User access updated')
+      loadAdminData()
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to update user access')
+    }
+  }
 
   const tabs = [
     { id: 'profile', label: 'Profile', icon: User },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'appearance', label: 'Appearance', icon: Palette },
     { id: 'security', label: 'Security', icon: Shield },
+    ...(isAdmin ? [{ id: 'team', label: 'Users & Access', icon: Users }] : []),
     { id: 'integrations', label: 'Integrations', icon: Database },
   ]
 
@@ -161,7 +249,7 @@ export default function Settings() {
       </div>
 
       <Tabs defaultValue={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabList className="grid w-full grid-cols-5 border-b border-neutral-200 dark:border-neutral-700">
+        <TabList className={`grid w-full border-b border-neutral-200 ${isAdmin ? 'grid-cols-6' : 'grid-cols-5'}`}>
           {tabs.map(tab => (
             <Tab key={tab.id} value={tab.id} className="flex items-center justify-center gap-2">
               <tab.icon className="w-4 h-4" />
@@ -389,33 +477,40 @@ export default function Settings() {
                     Theme
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {['light', 'dark', 'system'].map(theme => (
+                    {['ivory', 'sand', 'burgundy'].map((preset) => (
                       <button
-                        key={theme}
+                        key={preset}
                         type="button"
-                        onClick={() => handleInputChange(setAppearanceForm, 'theme', theme)}
+                        onClick={() => handleInputChange(setAppearanceForm, 'theme', 'light')}
                         className={clsx(
-                          'p-4 rounded-lg border-2 text-center transition-colors',
-                          appearanceForm.theme === theme
-                            ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
-                            : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300 dark:hover:border-neutral-600'
+                          'p-4 rounded-xl border-2 text-center transition-colors',
+                          preset === 'ivory'
+                            ? 'border-[#C87555] bg-[#FAF7F2]'
+                            : 'border-[#E4D9CB] hover:border-[#C87555]/60 bg-white'
                         )}
                       >
-                        <div className={clsx(
-                          'w-12 h-12 rounded-lg mx-auto mb-2 flex items-center justify-center',
-                          theme === 'light' && 'bg-white border border-neutral-200',
-                          theme === 'dark' && 'bg-neutral-900 border border-neutral-700',
-                          theme === 'system' && 'bg-gradient-to-br from-white to-neutral-900 border border-neutral-300'
-                        )}>
-                          {theme === 'light' && <span className="text-warning-500">☀️</span>}
-                          {theme === 'dark' && <span className="text-info-500">🌙</span>}
-                          {theme === 'system' && <span className="text-primary-500">💻</span>}
+                        <div
+                          className={clsx(
+                            'w-12 h-12 rounded-xl mx-auto mb-2.5 flex items-center justify-center border border-[#E4D9CB]',
+                            preset === 'ivory' && 'bg-[#FAF7F2]',
+                            preset === 'sand' && 'bg-[#F0E5D8]',
+                            preset === 'burgundy' && 'bg-[#542B35]'
+                          )}
+                        >
+                          <Palette
+                            className={clsx(
+                              'w-5 h-5',
+                              preset === 'burgundy' ? 'text-[#D6A34D]' : 'text-[#542B35]'
+                            )}
+                          />
                         </div>
-                        <p className="font-medium text-neutral-900 dark:text-white capitalize">{theme}</p>
-                        <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                          {theme === 'light' && 'Always light mode'}
-                          {theme === 'dark' && 'Always dark mode'}
-                          {theme === 'system' && 'Match system preference'}
+                        <p className="font-display text-sm font-semibold text-[#221A1D] capitalize">
+                          {preset === 'ivory' ? 'Warm Ivory (Active)' : preset === 'sand' ? 'Warm Sand Accent' : 'Burgundy Rail'}
+                        </p>
+                        <p className="text-xs text-[#5B5052] mt-0.5">
+                          {preset === 'ivory' && 'Primary editorial workspace'}
+                          {preset === 'sand' && 'Secondary panel tone'}
+                          {preset === 'burgundy' && 'Sidebar & header anchor'}
                         </p>
                       </button>
                     ))}
@@ -493,102 +588,121 @@ export default function Settings() {
         {/* Security Tab */}
         <TabPanel value="security">
           <Card className="mt-6">
-            <Card.Header title="Security" subtitle="Manage your account security settings" />
+            <Card.Header title="Change Password" subtitle="Update your account login password" />
+            <Card.Content className="pt-0">
+              <form onSubmit={handlePasswordChange} className="space-y-4 max-w-md">
+                <Input
+                  label="Current Password"
+                  type="password"
+                  required
+                  value={passwordForm.current_password}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, current_password: e.target.value })}
+                />
+                <Input
+                  label="New Password (min 8 characters)"
+                  type="password"
+                  minLength={8}
+                  required
+                  value={passwordForm.new_password}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, new_password: e.target.value })}
+                />
+                <Input
+                  label="Confirm New Password"
+                  type="password"
+                  minLength={8}
+                  required
+                  value={passwordForm.confirm_password}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, confirm_password: e.target.value })}
+                />
+                <Button type="submit" leftIcon={<Key className="w-4 h-4" />}>Update Password</Button>
+              </form>
+            </Card.Content>
+          </Card>
+
+          <Card className="mt-6">
+            <Card.Header title="Session Preferences" subtitle="Configure inactivity timeout" />
             <Card.Content className="pt-0">
               <form onSubmit={(e) => { e.preventDefault(); handleSave('security'); }} className="space-y-6 max-w-2xl">
-                <div>
-                  <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4 flex items-center gap-2">
-                    <Shield className="w-5 h-5 text-primary-500" />
-                    Two-Factor Authentication
-                  </h3>
-                  <div className="flex items-center justify-between p-4 border border-neutral-200 dark:border-neutral-700 rounded-lg">
-                    <div>
-                      <p className="font-medium text-neutral-900 dark:text-white">Two-Factor Authentication</p>
-                      <p className="text-sm text-neutral-500 dark:text-neutral-400">Add an extra layer of security to your account</p>
-                    </div>
-                    <Switch
-                      checked={securityForm.two_factor_enabled}
-                      onChange={(checked) => handleInputChange(setSecurityForm, 'two_factor_enabled', checked)}
-                    />
-                  </div>
-                  {securityForm.two_factor_enabled && (
-                    <div className="mt-4 p-4 bg-success-50 dark:bg-success-900/20 border border-success-200 dark:border-success-800 rounded-lg">
-                      <p className="text-sm text-success-900 dark:text-success-100">
-                        2FA is enabled. You will need to enter a code from your authenticator app when signing in.
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="border-t border-neutral-200 dark:border-neutral-700 pt-6">
-                  <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4 flex items-center gap-2">
-                    <Key className="w-5 h-5 text-primary-500" />
-                    Session Management
-                  </h3>
-                  <div className="space-y-4">
-                    <Input
-                      label="Session Timeout (minutes)"
-                      type="number"
-                      name="session_timeout"
-                      value={securityForm.session_timeout}
-                      onChange={(e) => handleInputChange(setSecurityForm, 'session_timeout', parseInt(e.target.value) || 30)}
-                      min={5}
-                      max={480}
-                      helperText="Automatically log out after inactivity"
-                    />
-                  </div>
-                </div>
-
-                <div className="border-t border-neutral-200 dark:border-neutral-700 pt-6">
-                  <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4 flex items-center gap-2">
-                    <Key className="w-5 h-5 text-primary-500" />
-                    API Access
-                  </h3>
-                  <div className="space-y-4">
-                    <Input
-                      label="API Key"
-                      name="api_key"
-                      value={securityForm.api_key}
-                      onChange={(e) => handleInputChange(setSecurityForm, 'api_key', e.target.value)}
-                      placeholder="Enter your API key"
-                      helperText="Used for programmatic access to the API"
-                    />
-                    <div className="flex gap-2">
-                      <Button variant="outline" type="button" leftIcon={<RefreshCw className="w-4 h-4" />}>
-                        Regenerate Key
-                      </Button>
-                      <Button variant="outline" type="button" leftIcon={<Copy className="w-4 h-4" />}>
-                        Copy Key
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex justify-end pt-4 border-t border-neutral-200 dark:border-neutral-700">
+                <Input
+                  label="Session Timeout (minutes)"
+                  type="number"
+                  name="session_timeout"
+                  value={securityForm.session_timeout}
+                  onChange={(e) => handleInputChange(setSecurityForm, 'session_timeout', parseInt(e.target.value, 10) || 30)}
+                  min={5}
+                  max={480}
+                  helperText="Automatically log out after inactivity"
+                />
+                <div className="flex justify-end pt-4 border-t border-neutral-200">
                   <Button type="submit" loading={saving} leftIcon={<Save className="w-4 h-4" />}>
-                    Save Changes
+                    Save Preferences
                   </Button>
                 </div>
               </form>
             </Card.Content>
           </Card>
-
-          {/* Danger zone */}
-          <Card className="mt-6 border-danger-200 dark:border-danger-800">
-            <Card.Header title="Danger Zone" action={<AlertCircle className="w-5 h-5 text-danger-500" />} />
-            <Card.Content className="pt-0">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between p-4 border border-danger-200 dark:border-danger-800 rounded-lg">
-                  <div>
-                    <p className="font-medium text-danger-600 dark:text-danger-400">Delete Account</p>
-                    <p className="text-sm text-neutral-500 dark:text-neutral-400">Permanently delete your account and all data</p>
-                  </div>
-                  <Button variant="danger" type="button">Delete Account</Button>
-                </div>
-              </div>
-            </Card.Content>
-          </Card>
         </TabPanel>
+
+        {/* Admin Team & Hospital Access Tab */}
+        {isAdmin && (
+          <TabPanel value="team">
+            <Card className="mt-6">
+              <Card.Header
+                title="Users & Hospital Assignments"
+                subtitle="Manage team roles and restrict accounts to authorized hospitals"
+                action={
+                  <Button size="sm" onClick={() => setShowCreateUserModal(true)} leftIcon={<Plus className="w-4 h-4" />}>
+                    Add Team Member
+                  </Button>
+                }
+              />
+              <Card.Content className="pt-0">
+                <div className="table-container">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Assigned Hospital</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {usersList.map((u) => (
+                        <tr key={u.id}>
+                          <td className="font-medium">{u.full_name}</td>
+                          <td className="font-mono text-xs">{u.email}</td>
+                          <td>
+                            <select
+                              value={u.role}
+                              disabled={u.id === user?.id}
+                              onChange={(e) => handleRoleUpdate(u.id, { role: e.target.value })}
+                              className="input text-xs py-1"
+                            >
+                              <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                              <option value="NETWORK_ADMIN">NETWORK_ADMIN</option>
+                              <option value="HOSPITAL_MANAGER">HOSPITAL_MANAGER</option>
+                              <option value="PHARMACY_STAFF">PHARMACY_STAFF</option>
+                              <option value="PROCUREMENT_OFFICER">PROCUREMENT_OFFICER</option>
+                              <option value="VIEWER">VIEWER</option>
+                            </select>
+                          </td>
+                          <td className="text-xs">{u.hospital_name || 'Network-wide'}</td>
+                          <td>
+                            <Badge variant={u.is_active ? 'low' : 'critical'}>
+                              {u.is_active ? 'Active' : 'Disabled'}
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card.Content>
+            </Card>
+          </TabPanel>
+        )}
 
         {/* Integrations Tab */}
         <TabPanel value="integrations">
@@ -628,6 +742,58 @@ export default function Settings() {
           </Card>
         </TabPanel>
       </Tabs>
+
+      {/* Add Team Member Modal */}
+      <Modal isOpen={showCreateUserModal} onClose={() => setShowCreateUserModal(false)} title="Create Team Account">
+        <form onSubmit={handleCreateUser} className="space-y-4">
+          <Input
+            label="Full Name"
+            required
+            value={newUserForm.full_name}
+            onChange={(e) => setNewUserForm({ ...newUserForm, full_name: e.target.value })}
+          />
+          <Input
+            label="Email"
+            type="email"
+            required
+            value={newUserForm.email}
+            onChange={(e) => setNewUserForm({ ...newUserForm, email: e.target.value })}
+          />
+          <Input
+            label="Temporary Password (min 8 chars)"
+            type="password"
+            minLength={8}
+            required
+            value={newUserForm.password}
+            onChange={(e) => setNewUserForm({ ...newUserForm, password: e.target.value })}
+          />
+          <Select
+            label="Role"
+            value={newUserForm.role}
+            onChange={(e) => setNewUserForm({ ...newUserForm, role: e.target.value })}
+            options={[
+              { value: 'HOSPITAL_MANAGER', label: 'Hospital Administrator' },
+              { value: 'PHARMACY_STAFF', label: 'Inventory Manager' },
+              { value: 'PROCUREMENT_OFFICER', label: 'Procurement Officer' },
+              { value: 'NETWORK_ADMIN', label: 'Network Coordinator' },
+              { value: 'VIEWER', label: 'Clinical Viewer' },
+            ]}
+          />
+          <Select
+            label="Assigned Hospital (optional for network admins)"
+            value={newUserForm.hospital_id}
+            onChange={(e) => setNewUserForm({ ...newUserForm, hospital_id: e.target.value })}
+            options={[
+              { value: '', label: 'Network-wide access' },
+              ...hospitalsList.map((h) => ({ value: h.id, label: h.name })),
+            ]}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setShowCreateUserModal(false)}>Cancel</Button>
+            <Button type="submit">Create Account</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

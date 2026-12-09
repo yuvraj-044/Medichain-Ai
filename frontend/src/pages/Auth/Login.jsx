@@ -18,46 +18,57 @@ import {
 import { Input, Button, Alert } from '../../components/common'
 import axios from 'axios'
 
+const IS_DEMO_ENABLED =
+  import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_PANEL === 'true'
+
 const DEMO_ACCOUNTS = [
   {
     key: 'superadmin',
-    label: 'Super Admin',
+    label: 'System Administrator',
     role: 'SUPER_ADMIN',
     email: 'superadmin@medichain.ai',
-    password: 'superadmin123',
-    scope: 'Full network & system control',
-  },
-  {
-    key: 'networkadmin',
-    label: 'Network Admin',
-    role: 'NETWORK_ADMIN',
-    email: 'networkadmin@medichain.ai',
-    password: 'networkadmin123',
-    scope: 'Approvals, transfers, simulations',
+    password: import.meta.env.VITE_DEMO_PASSWORD_SYSTEM_ADMIN || 'superadmin123',
+    scope: 'Full platform, hospitals & user administration',
   },
   {
     key: 'hospitalmgr',
-    label: 'Hospital Manager',
+    label: 'Hospital Administrator',
     role: 'HOSPITAL_MANAGER',
     email: 'hospitalmgr@medichain.ai',
-    password: 'hospitalmgr123',
-    scope: 'Facility inventory & transfers',
+    password: import.meta.env.VITE_DEMO_PASSWORD_HOSPITAL_ADMIN || 'hospitalmgr123',
+    scope: 'City General Hospital · alerts, inventory & approvals',
   },
   {
     key: 'pharmacist',
-    label: 'Pharmacy Staff',
+    label: 'Inventory Manager',
     role: 'PHARMACY_STAFF',
     email: 'pharmacist@medichain.ai',
-    password: 'pharmacist123',
-    scope: 'Batch stock & daily dispensing',
+    password: import.meta.env.VITE_DEMO_PASSWORD_INVENTORY_MANAGER || 'pharmacist123',
+    scope: 'City General Hospital · batches, dispensing & receipt',
+  },
+  {
+    key: 'procurement',
+    label: 'Procurement Officer',
+    role: 'PROCUREMENT_OFFICER',
+    email: 'procurement@medichain.ai',
+    password: import.meta.env.VITE_DEMO_PASSWORD_PROCUREMENT_OFFICER || 'procurement123',
+    scope: 'Suppliers, purchase plans & transfer comparison',
+  },
+  {
+    key: 'networkadmin',
+    label: 'Network Coordinator',
+    role: 'NETWORK_ADMIN',
+    email: 'networkadmin@medichain.ai',
+    password: import.meta.env.VITE_DEMO_PASSWORD_NETWORK_ADMIN || 'networkadmin123',
+    scope: 'Network approvals, transfers & simulations',
   },
   {
     key: 'viewer',
     label: 'Clinical Viewer',
     role: 'VIEWER',
     email: 'viewer@medichain.ai',
-    password: 'viewer123',
-    scope: 'Read-only telemetry & maps',
+    password: import.meta.env.VITE_DEMO_PASSWORD_VIEWER || 'viewer123',
+    scope: 'Read-only facility overview & reports',
   },
 ]
 
@@ -122,87 +133,97 @@ export default function Login() {
     healthInfo?.checks?.find((c) => c.name === 'database')?.details?.hospital_count ?? 11
 
   return (
-    <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-50 bg-telemetry-grid grid grid-cols-1 lg:grid-cols-12">
-      {/* Left Editorial Telemetry Manifesto */}
-      <div className="lg:col-span-7 p-8 sm:p-12 lg:p-16 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-neutral-200 dark:border-neutral-800 bg-neutral-0/75 dark:bg-neutral-900/75 backdrop-blur-sm">
+    <div className="min-h-screen bg-[#FAF7F2] text-[#221A1D] grid grid-cols-1 lg:grid-cols-12">
+      {/* Left Deep Burgundy Editorial Manifesto */}
+      <div className="lg:col-span-7 p-8 sm:p-12 lg:p-16 flex flex-col justify-between bg-[#542B35] text-[#FAF7F2]">
         <div>
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-md bg-primary-500 dark:bg-success-400 flex items-center justify-center">
-                <Activity className="w-5 h-5 text-white dark:text-neutral-950" />
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-xl bg-[#C87555] flex items-center justify-center">
+                <Activity className="w-5 h-5 text-white" />
               </div>
               <div>
-                <div className="font-display font-bold text-lg tracking-tight">
-                  MEDICHAIN<span className="text-danger-500">.AI</span>
+                <div className="font-display font-bold text-xl tracking-tight text-white">
+                  MediChain <span className="text-[#D6A34D]">AI</span>
                 </div>
-                <div className="font-mono text-[10px] uppercase tracking-widest text-neutral-500">
-                  Bio-Supply Telemetry & Redistribution
+                <div className="text-xs text-[#F0E5D8]/75">
+                  Clinical Supply Chain Intelligence Network
                 </div>
               </div>
             </div>
 
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-sm border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-950 font-mono text-[11px]">
-              <Radio className="w-3.5 h-3.5 text-success-500 animate-pulse" />
-              <span>{healthInfo?.status === 'healthy' ? 'BACKEND ONLINE' : 'CONNECTING...'}</span>
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-white/15 bg-[#44212A] text-xs font-medium text-[#F0E5D8]">
+              <Radio className="w-3.5 h-3.5 text-[#D6A34D]" />
+              <span>{healthInfo?.status === 'healthy' ? 'Network Online' : 'Connecting...'}</span>
             </div>
           </div>
 
           <div className="mt-14 max-w-2xl">
-            <div className="font-mono text-xs uppercase tracking-[0.2em] text-primary-500 dark:text-success-400 mb-4">
-              Clinical Logistics Operating System
+            <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#D6A34D] mb-4">
+              Multi-Hospital Logistics Architecture
             </div>
-            <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight leading-[1.06] text-neutral-900 dark:text-neutral-50">
+            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight leading-[1.12] text-white">
               Zero preventable stockouts across every hospital ward.
             </h1>
-            <p className="mt-5 text-base sm:text-lg text-neutral-600 dark:text-neutral-400 leading-relaxed">
-              Deterministic demand forecasting, FEFO expiry prevention, protected-stock redistribution matching, EOQ procurement planning, and isolated crisis stress-testing in one unified ledger.
+            <p className="mt-5 text-base sm:text-lg text-[#F0E5D8]/85 leading-relaxed">
+              Deterministic demand forecasting, FEFO expiry governance, protected-stock redistribution matching, EOQ procurement planning, and isolated crisis stress-testing in one unified editorial platform.
             </p>
           </div>
         </div>
 
-        {/* Live Telemetry Specs Strip */}
-        <div className="mt-12 grid grid-cols-1 sm:grid-cols-3 border border-neutral-200 dark:border-neutral-800 rounded-md overflow-hidden bg-neutral-50 dark:bg-neutral-950/70 divide-y sm:divide-y-0 sm:divide-x divide-neutral-200 dark:divide-neutral-800">
+        {/* Bottom Warm Burgundy Metrics Strip */}
+        <div className="mt-12 grid grid-cols-1 sm:grid-cols-3 border border-white/15 rounded-2xl overflow-hidden bg-[#44212A] divide-y sm:divide-y-0 sm:divide-x divide-white/10">
           <div className="p-5">
-            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-neutral-500">
-              <Building2 className="w-3.5 h-3.5 text-primary-500 dark:text-success-400" />
+            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-[#F0E5D8]/75">
+              <Building2 className="w-4 h-4 text-[#D6A34D]" />
               Connected Facilities
             </div>
-            <div className="font-display text-3xl font-bold tabular-nums mt-2">{hospitalCount}</div>
-            <div className="text-xs text-neutral-500 mt-1">Regional & teaching hospitals</div>
+            <div className="font-display text-3xl font-bold tabular-nums text-white mt-2">
+              {hospitalCount}
+            </div>
+            <div className="text-xs text-[#F0E5D8]/70 mt-1">Regional & teaching hospitals</div>
           </div>
           <div className="p-5">
-            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-neutral-500">
-              <Cpu className="w-3.5 h-3.5 text-info-500 dark:text-info-400" />
+            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-[#F0E5D8]/75">
+              <Cpu className="w-4 h-4 text-[#C87555]" />
               Forecast Ensemble
             </div>
-            <div className="font-display text-3xl font-bold tabular-nums mt-2">4 Models</div>
-            <div className="text-xs text-neutral-500 mt-1">SMA · WMA · Holt-Winters · AR(1)</div>
+            <div className="font-display text-3xl font-bold tabular-nums text-white mt-2">
+              4 Models
+            </div>
+            <div className="text-xs text-[#F0E5D8]/70 mt-1">SMA · WMA · Holt-Winters · AR(1)</div>
           </div>
           <div className="p-5">
-            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-neutral-500">
-              <ShieldCheck className="w-3.5 h-3.5 text-danger-500" />
+            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-[#F0E5D8]/75">
+              <ShieldCheck className="w-4 h-4 text-[#D6A34D]" />
               Safety Protocol
             </div>
-            <div className="font-display text-3xl font-bold tabular-nums mt-2">FEFO + 7d</div>
-            <div className="text-xs text-neutral-500 mt-1">Donor protected stock lock</div>
+            <div className="font-display text-3xl font-bold tabular-nums text-white mt-2">
+              FEFO + 7d
+            </div>
+            <div className="text-xs text-[#F0E5D8]/70 mt-1">Protected donor stock buffer</div>
           </div>
         </div>
       </div>
 
-      {/* Right Operator Sign-In Panel */}
-      <div className="lg:col-span-5 p-8 sm:p-12 flex flex-col justify-center">
-        <div className="w-full max-w-md mx-auto">
-          <div className="mb-8">
-            <div className="font-mono text-xs uppercase tracking-widest text-neutral-500">
-              Operator Authentication
+      {/* Right Ivory Sign-In Workspace */}
+      <div className="lg:col-span-5 p-6 sm:p-10 lg:p-12 flex flex-col justify-center bg-[#FAF7F2]">
+        <div className="w-full max-w-md mx-auto bg-white border border-[#E4D9CB] rounded-2xl p-6 sm:p-8 shadow-sm">
+          <div className="mb-6">
+            <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[#C87555]">
+              Authorized Access
             </div>
-            <h2 className="font-display text-2xl font-bold mt-1">Sign in to Command</h2>
+            <h2 className="font-display text-2xl font-bold text-[#221A1D] mt-1">
+              Sign in to MediChain AI
+            </h2>
           </div>
 
           {error && (
-            <Alert variant="danger" className="mb-6" onClose={() => setError(null)}>
-              <AlertCircle className="w-4 h-4" />
-              <span>{error}</span>
+            <Alert variant="danger" className="mb-5" onClose={() => setError(null)}>
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <span>{error}</span>
+              </div>
             </Alert>
           )}
 
@@ -221,18 +242,19 @@ export default function Login() {
             />
 
             <Input
-              label="Passphrase"
+              label="Password"
               type={showPassword ? 'text' : 'password'}
               name="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter passphrase"
+              placeholder="Enter password"
               leftIcon={<Lock className="w-4 h-4" />}
               rightIcon={
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
+                  className="text-[#766A68] hover:text-[#221A1D]"
+                  aria-label="Toggle password visibility"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -248,61 +270,60 @@ export default function Login() {
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 accent-primary-500 rounded"
+                  className="w-4 h-4 accent-[#C87555] rounded"
                 />
-                <span className="text-xs text-neutral-600 dark:text-neutral-400">
-                  Keep session persistent
-                </span>
+                <span className="text-xs text-[#5B5052]">Keep session active</span>
               </label>
             </div>
 
             <Button
               type="submit"
-              className="w-full py-2.5"
+              variant="primary"
+              className="w-full py-3"
               disabled={loading}
               leftIcon={loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
             >
-              {loading ? 'Authenticating...' : 'Enter Command Center'}
+              {loading ? 'Signing in...' : 'Sign In'}
               {!loading && <ArrowRight className="w-4 h-4 ml-1" />}
             </Button>
           </form>
 
-          {/* 1-Click Seeded Operator Presets */}
-          <div className="mt-8 pt-6 border-t border-neutral-200 dark:border-neutral-800">
-            <div className="flex items-center justify-between mb-3">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-neutral-500">
-                1-Click Demo Clearance
-              </span>
-              <span className="font-mono text-[10px] text-neutral-400">SQLite Seeded</span>
-            </div>
+          {/* Warm Sand Demo Presets (Local Development / Explicit Demo Flag Only) */}
+          {IS_DEMO_ENABLED && (
+            <div className="mt-7 pt-6 border-t border-[#E4D9CB]">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#542B35]">
+                  Simulated Demo Accounts
+                </span>
+                <span className="text-[11px] font-medium text-[#766A68]">Dev Only · 1-Click</span>
+              </div>
 
-            <div className="space-y-2">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.key}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => handleDemoLogin(acc)}
-                  className="w-full text-left px-3.5 py-2.5 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-0 dark:bg-neutral-900 hover:border-primary-500 dark:hover:border-success-400 transition-colors flex items-center justify-between gap-3 group disabled:opacity-50"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-                        {acc.label}
-                      </span>
-                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">
-                        {acc.role}
-                      </span>
+              <div className="space-y-2">
+                {DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.key}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => handleDemoLogin(acc)}
+                    className="w-full text-left px-3.5 py-2.5 rounded-xl border border-[#E4D9CB] bg-[#FAF7F2] hover:bg-[#F0E5D8] hover:border-[#C87555] transition-colors flex items-center justify-between gap-3 group disabled:opacity-50"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-[#221A1D]">{acc.label}</span>
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-[#F0E5D8] text-[#542B35]">
+                          {acc.role}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#5B5052] truncate mt-0.5">
+                        {acc.email} · {acc.scope}
+                      </div>
                     </div>
-                    <div className="font-mono text-[11px] text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
-                      {acc.email} · {acc.scope}
-                    </div>
-                  </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-neutral-400 group-hover:text-primary-500 dark:group-hover:text-success-400 flex-shrink-0" />
-                </button>
-              ))}
+                    <ArrowRight className="w-3.5 h-3.5 text-[#766A68] group-hover:text-[#C87555] flex-shrink-0" />
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

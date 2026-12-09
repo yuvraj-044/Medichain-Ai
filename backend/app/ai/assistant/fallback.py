@@ -268,21 +268,33 @@ class FallbackContextBuilder:
         """Build context for expiry risk queries"""
         if hospital_id:
             analysis = await self.expiry.analyze_hospital_expiry(hospital_id)
-            expiring_batches = analysis.get("batches_at_risk", [])
-            expiring_30 = len([b for b in expiring_batches if b.get("days_to_expiry", 999) <= 30])
-            expiring_60 = len([b for b in expiring_batches if 30 < b.get("days_to_expiry", 999) <= 60])
-            expiring_90 = len([b for b in expiring_batches if 60 < b.get("days_to_expiry", 999) <= 90])
+            raw_batches = analysis.get("batches_at_risk", []) if isinstance(analysis, dict) else getattr(analysis, "batches_at_risk", [])
+            expiring_batches = [
+                b if isinstance(b, dict) else {
+                    "batch_id": str(b.batch_id),
+                    "batch_number": b.batch_number,
+                    "medicine_id": str(b.medicine_id),
+                    "medicine_name": b.medicine_name,
+                    "hospital_id": str(b.hospital_id),
+                    "hospital_name": b.hospital_name,
+                    "available_quantity": b.available_quantity,
+                    "days_to_expiry": b.days_to_expiry,
+                    "expiring_value": float(getattr(b, "expiry_value", 0) or 0),
+                    "risk_level": b.risk_level.value if hasattr(b.risk_level, "value") else str(b.risk_level),
+                }
+                for b in raw_batches
+            ]
         else:
-            # Network-wide
             expiring_batches = await self.expiry.get_network_expiry_risks(days=90)
-            expiring_30 = len([b for b in expiring_batches if b.get("days_to_expiry", 999) <= 30])
-            expiring_60 = len([b for b in expiring_batches if 30 < b.get("days_to_expiry", 999) <= 60])
-            expiring_90 = len([b for b in expiring_batches if 60 < b.get("days_to_expiry", 999) <= 90])
+
+        expiring_30 = len([b for b in expiring_batches if b.get("days_to_expiry", 999) <= 30])
+        expiring_60 = len([b for b in expiring_batches if 30 < b.get("days_to_expiry", 999) <= 60])
+        expiring_90 = len([b for b in expiring_batches if 60 < b.get("days_to_expiry", 999) <= 90])
 
         total_value = sum(b.get("expiring_value", 0) for b in expiring_batches)
 
         return {
-            "expiring_batches": expiring_batches[:20],  # Limit for context size
+            "expiring_batches": expiring_batches[:20],
             "expiring_30_days": expiring_30,
             "expiring_60_days": expiring_60,
             "expiring_90_days": expiring_90,
@@ -381,25 +393,33 @@ class FallbackContextBuilder:
         else:
             items, total = await self.inventory.get_network_inventory(page=1, size=200)
 
+        total_batches = 0
+        total_value = 0.0
+        for item in items:
+            batches = getattr(item, "batches", None)
+            if batches is not None:
+                total_batches += len(batches)
+                total_value += sum(float(b.unit_cost or 0) * (b.quantity_on_hand or 0) for b in batches)
+            else:
+                total_batches += int(getattr(item, "batch_count", 1) or 0)
+                total_value += float(getattr(item, "total_value", 0) or 0)
+
         summary = {
             "total_hospitals": 1 if hospital_id else "network",
             "total_medicines": len(items),
-            "total_batches": sum(len(item.batches) for item in items),
-            "total_value": sum(
-                sum(b.unit_cost * b.quantity_on_hand for b in item.batches if b.unit_cost)
-                for item in items
-            ),
+            "total_batches": total_batches,
+            "total_value": round(total_value, 2),
         }
 
         low_stock = [
             {
-                "hospital_name": item.hospital_name if hasattr(item, 'hospital_name') else "Unknown",
-                "medicine_name": item.medicine_name,
-                "available_quantity": item.available_quantity,
-                "safety_stock": item.safety_stock,
+                "hospital_name": getattr(item, "hospital_name", "Assigned Facility"),
+                "medicine_name": getattr(item, "medicine_name", "Medicine"),
+                "available_quantity": getattr(item, "available_quantity", 0),
+                "safety_stock": getattr(item, "safety_stock", 0) or 0,
             }
             for item in items
-            if item.available_quantity <= item.safety_stock
+            if (getattr(item, "available_quantity", 0) or 0) <= (getattr(item, "safety_stock", 0) or 0)
         ][:10]
 
         return {

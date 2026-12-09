@@ -74,24 +74,24 @@ class Medicine(BaseModel):
     deleted_at: Mapped[Optional[datetime]] = mapped_column(nullable=True, index=True)
 
     # Relationships
-    inventory_batches: Mapped[List["InventoryBatch"]] = relationship("InventoryBatch", back_populates="medicine", lazy="selectin")
-    consumptions: Mapped[List["Consumption"]] = relationship("Consumption", back_populates="medicine", lazy="selectin")
-    stock_movements: Mapped[List["StockMovement"]] = relationship("StockMovement", back_populates="medicine", lazy="selectin")
-    reservations: Mapped[List["Reservation"]] = relationship("Reservation", back_populates="medicine", lazy="selectin")
-    transfer_items: Mapped[List["TransferItem"]] = relationship("TransferItem", back_populates="medicine", lazy="selectin")
-    procurements: Mapped[List["Procurement"]] = relationship("Procurement", back_populates="medicine", lazy="selectin")
-    alerts: Mapped[List["Alert"]] = relationship("Alert", back_populates="medicine", lazy="selectin")
+    inventory_batches: Mapped[List["InventoryBatch"]] = relationship("InventoryBatch", back_populates="medicine", lazy="select")
+    consumptions: Mapped[List["Consumption"]] = relationship("Consumption", back_populates="medicine", lazy="select")
+    stock_movements: Mapped[List["StockMovement"]] = relationship("StockMovement", back_populates="medicine", lazy="select")
+    reservations: Mapped[List["Reservation"]] = relationship("Reservation", back_populates="medicine", lazy="select")
+    transfer_items: Mapped[List["TransferItem"]] = relationship("TransferItem", back_populates="medicine", lazy="select")
+    procurements: Mapped[List["Procurement"]] = relationship("Procurement", back_populates="medicine", lazy="select")
+    alerts: Mapped[List["Alert"]] = relationship("Alert", back_populates="medicine", lazy="select")
     compatibility_as_source: Mapped[List["MedicineCompatibility"]] = relationship(
         "MedicineCompatibility",
         foreign_keys="MedicineCompatibility.medicine_id",
         back_populates="medicine",
-        lazy="selectin",
+        lazy="select",
     )
     compatibility_as_target: Mapped[List["MedicineCompatibility"]] = relationship(
         "MedicineCompatibility",
         foreign_keys="MedicineCompatibility.compatible_with_medicine_id",
         back_populates="compatible_with_medicine",
-        lazy="selectin",
+        lazy="select",
     )
 
     def __repr__(self) -> str:

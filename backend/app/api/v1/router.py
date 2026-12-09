@@ -12,8 +12,10 @@ from app.api.v1.endpoints import (
     medicines,
     network_map,
     notifications,
+    settings,
     simulation,
     transfers,
+    users,
 )
 from app.api.v1 import procurement
 
@@ -33,3 +35,5 @@ api_router.include_router(network_map.router, prefix="/network-map", tags=["netw
 api_router.include_router(analytics.router, prefix="/analytics", tags=["analytics"])
 api_router.include_router(ai_assistant.router, prefix="/ai/assistant", tags=["ai-assistant"])
 api_router.include_router(notifications.router, prefix="/notifications", tags=["notifications"])
+api_router.include_router(users.router, prefix="/users", tags=["users"])
+api_router.include_router(settings.router, prefix="/settings", tags=["settings"])

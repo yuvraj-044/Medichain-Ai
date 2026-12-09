@@ -1,328 +1,181 @@
-# MediChain AI - Backend Architecture
+# MediChain AI — Backend Architecture (FastAPI + Supabase PostgreSQL)
 
-## Tech Stack
-- **Framework**: FastAPI (Python 3.11+)
-- **ORM**: SQLAlchemy 2.0 (async)
-- **Validation**: Pydantic v2
-- **Migrations**: Alembic
-- **Database**: PostgreSQL (asyncpg), SQLite for local dev
-- **Auth**: JWT (python-jose), bcrypt (passlib)
-- **Background Tasks**: FastAPI BackgroundTasks / Celery (optional)
-- **WebSockets**: FastAPI WebSocket support
-- **Testing**: Pytest + pytest-asyncio + httpx
+## 1. Overview
 
-## Project Structure
+The FastAPI backend is the authoritative application server for MediChain AI. It owns all business logic, domain validations, deterministic forecasting/optimization algorithms (Pandas, NumPy, Scikit-learn), transactional stock mutations (`SELECT ... FOR UPDATE`), audit logging, and Supabase Storage orchestration.
+
+---
+
+## 2. Backend Folder Structure
+
 ```
 backend/
 ├── app/
+│   ├── __init__.py
+│   ├── main.py                      # FastAPI app factory, lifespan, CORS, exception handlers
 │   ├── api/
-│   │   ├── v1/                    # API version 1 endpoints
-│   │   │   ├── endpoints/         # Route handlers per resource
-│   │   │   │   ├── auth.py
-│   │   │   │   ├── hospitals.py
-│   │   │   │   ├── medicines.py
-│   │   │   │   ├── inventory.py
-│   │   │   │   ├── consumption.py
-│   │   │   │   ├── forecasting.py
-│   │   │   │   ├── expiry.py
-│   │   │   │   ├── redistribution.py
-│   │   │   │   ├── procurement.py
-│   │   │   │   ├── simulator.py
-│   │   │   │   ├── network_map.py
-│   │   │   │   ├── analytics.py
-│   │   │   │   └── imports.py
-│   │   │   ├── router.py          # API router aggregation
-│   │   │   └── deps.py            # Dependency injection
-│   │   ├── core/                  # Core configuration
-│   │   │   ├── config.py          # Settings via Pydantic Settings
-│   │   │   ├── security.py        # JWT, password hashing, permissions
-│   │   │   ├── database.py        # DB session, engine
-│   │   │   ├── exceptions.py      # Custom exceptions
-│   │   │   └── middleware.py      # Request logging, CORS, error handling
-│   │   └── models/                # SQLAlchemy models
-│   │       ├── base.py            # Base model, mixins
-│   │       ├── hospital.py
-│   │       ├── medicine.py
-│   │       ├── inventory.py
-│   │       ├── consumption.py
-│   │       ├── transfer.py
-│   │       ├── procurement.py
-│   │       ├── simulation.py
-│   │       └── user.py
-│   ├── schemas/                   # Pydantic schemas (request/response)
-│   │   ├── auth.py
-│   │   ├── hospital.py
-│   │   ├── medicine.py
-│   │   ├── inventory.py
-│   │   ├── consumption.py
-│   │   ├── forecasting.py
-│   │   ├── expiry.py
-│   │   ├── redistribution.py
-│   │   ├── procurement.py
-│   │   ├── simulator.py
-│   │   ├── network_map.py
-│   │   ├── analytics.py
-│   │   └── common.py              # Pagination, error responses
-│   ├── services/                  # Business logic layer
-│   │   ├── auth_service.py
-│   │   ├── hospital_service.py
-│   │   ├── medicine_service.py
+│   │   ├── deps.py                  # Auth verification, DB RLS context session, RBAC guards
+│   │   └── v1/
+│   │       ├── router.py            # /api/v1 router aggregation
+│   │       └── endpoints/
+│   │           ├── health.py
+│   │           ├── auth.py          # GET /auth/me (verified profile/role/permissions)
+│   │           ├── users.py         # Admin user management (Supabase Admin API + public.users)
+│   │           ├── hospitals.py
+│   │           ├── medicines.py
+│   │           ├── inventory.py
+│   │           ├── consumption.py
+│   │           ├── forecasting.py
+│   │           ├── expiry.py
+│   │           ├── transfers.py
+│   │           ├── redistribution.py
+│   │           ├── procurement.py
+│   │           ├── simulator.py
+│   │           ├── network_map.py
+│   │           ├── analytics.py
+│   │           ├── imports_exports.py
+│   │           ├── alerts.py
+│   │           └── ai_assistant.py
+│   ├── core/
+│   │   ├── config.py                # Pydantic Settings (env-only secrets, Supabase config)
+│   │   ├── database.py              # Async SQLAlchemy engine, Supavisor args, RLS session helper
+│   │   ├── security.py              # Supabase JWT verification (JWKS / JWT secret) & RBAC matrix
+│   │   ├── supabase_client.py       # Server-only Supabase Admin & Storage client wrapper
+│   │   ├── exceptions.py            # Custom domain exceptions & error codes
+│   │   └── logging.py               # Structured JSON logging + audit helpers
+│   ├── models/                      # SQLAlchemy 2.0 ORM models mapped to public.* tables
+│   ├── schemas/                     # Pydantic v2 request/response envelopes
+│   ├── repositories/                # Data-access layer, explicit locks, batch queries
+│   │   ├── base.py
+│   │   ├── user_repo.py
+│   │   ├── hospital_repo.py
+│   │   ├── medicine_repo.py
+│   │   ├── inventory_repo.py        # FEFO + SELECT FOR UPDATE locking
+│   │   ├── consumption_repo.py
+│   │   ├── transfer_repo.py
+│   │   ├── procurement_repo.py
+│   │   ├── simulation_repo.py
+│   │   └── alert_repo.py
+│   ├── services/                    # Pure business logic & transaction orchestration
+│   │   ├── user_service.py
 │   │   ├── inventory_service.py
 │   │   ├── consumption_service.py
 │   │   ├── forecasting_service.py
 │   │   ├── expiry_service.py
-│   │   ├── redistribution_service.py
+│   │   ├── transfer_service.py
 │   │   ├── procurement_service.py
-│   │   ├── simulator_service.py
-│   │   ├── network_map_service.py
+│   │   ├── simulation_service.py
 │   │   ├── analytics_service.py
-│   │   └── import_export_service.py
-│   ├── ai/                        # AI/ML algorithms (separate from services)
-│   │   ├── forecasting/
-│   │   │   ├── base.py            # Base forecaster interface
-│   │   │   ├── moving_average.py
-│   │   │   ├── exponential_smoothing.py
-│   │   │   ├── arima_model.py
-│   │   │   └── ensemble.py
-│   │   ├── stockout/
-│   │   │   ├── calculator.py
-│   │   │   └── risk_scorer.py
-│   │   ├── expiry/
-│   │   │   ├── analyzer.py
-│   │   │   └── risk_scorer.py
-│   │   ├── redistribution/
-│   │   │   ├── optimizer.py       # Transfer optimization
-│   │   │   ├── matcher.py         # Donor-recipient matching
-│   │   │   └── validator.py       # Transfer validation
-│   │   ├── procurement/
-│   │   │   ├── planner.py
-│   │   │   └── optimizer.py
-│   │   └── explanation/
-│   │       └── generator.py       # Natural language explanations
-│   ├── utils/                     # Utilities
-│   │   ├── datetime.py
-│   │   ├── pagination.py
-│   │   ├── csv_parser.py
-│   │   └── validators.py
-│   ├── db/
-│   │   ├── session.py             # Async session management
-│   │   └── init_db.py             # Database initialization
-│   └── main.py                    # FastAPI app factory
-├── alembic/
-│   ├── versions/
+│   │   ├── storage_service.py       # Private bucket CSV & export signed URLs
+│   │   └── assistant_service.py     # Guardrailed LLM query/explanation layer (read-only)
+│   └── ai/                          # Deterministic Pandas, NumPy, Scikit-learn engine
+│       ├── forecaster.py            # SMA, WMA, Holt-Winters, Scikit-learn ensemble
+│       ├── stockout_predictor.py    # Days of supply & risk scoring
+│       ├── expiry_analyzer.py       # FEFO & expiry waste risk scoring
+│       ├── redistribution_optimizer.py
+│       ├── procurement_planner.py   # Reorder point (ROP) & EOQ
+│       └── explainer.py             # Deterministic rationale generator
+├── alembic/                         # Authoritative Alembic migrations (tables + RLS SQL)
 │   ├── env.py
-│   └── script.py.mako
-├── tests/
-│   ├── unit/
-│   ├── integration/
-│   ├── fixtures/
-│   └── conftest.py
-├── scripts/
-│   ├── seed_data.py
-│   └── run_migrations.py
+│   └── versions/
+├── tests/                           # Unit & PostgreSQL/RLS integration suites
+├── alembic.ini
 ├── requirements.txt
-├── requirements-dev.txt
-├── pyproject.toml
-├── .env.example
-└── Dockerfile
+└── .env.example
 ```
 
-## Architecture Principles
+---
 
-### 1. Layer Separation
+## 3. Clean Layer Separation
+
+| Layer | Directory | Allowed Responsibilities | Forbidden |
+|-------|-----------|--------------------------|-----------|
+| **API / Transport** | `app/api/` | Parse requests, verify JWT, check RBAC dependency, call service, serialize envelope | Direct SQLAlchemy queries, raw stock math, trusting client roles |
+| **Service** | `app/services/` | Domain rules, state machines, transaction boundaries, calling `ai/` and `repositories/` | Raw HTTP responses, direct JWT parsing |
+| **Repository** | `app/repositories/` | SQLAlchemy queries, joins, batch loading (avoiding N+1), `SELECT ... FOR UPDATE` | HTTP exceptions, UI formatting, business decisions |
+| **AI / ML Engine** | `app/ai/` | Pure Pandas, NumPy, and Scikit-learn computations on provided DataFrames/DTOs | Database mutations, inventing unverified stock data |
+| **Core** | `app/core/` | Config, DB session/RLS setup, Supabase JWT verifier, Supabase server client | Domain workflows |
+
+---
+
+## 4. Database Session & RLS Enforcement Pattern
+
+### 4.1 SQLAlchemy Async Engine (`app/core/database.py`)
+- Connects strictly to Supabase PostgreSQL via `DATABASE_URL` (`postgresql+asyncpg://`).
+- Passes SSL requirements and pool settings (`pool_size=10`, `max_overflow=20`, `pool_pre_ping=True`).
+- If `DATABASE_URL` uses Supavisor transaction pooling (port `6543`), sets `connect_args={"statement_cache_size": 0, "prepared_statement_cache_size": 0}`.
+- Alembic (`alembic/env.py`) uses `DIRECT_DATABASE_URL` (`:5432`) so schema and RLS DDL run directly without pooler limits.
+
+### 4.2 Transaction-Scoped RLS Context (`get_rls_db`)
+For authenticated user requests:
+1. Verify Supabase JWT access token (`get_current_user`).
+2. Begin a PostgreSQL transaction on the SQLAlchemy `AsyncSession`.
+3. Execute transaction-local claims before running repository queries:
+   ```sql
+   SET LOCAL ROLE authenticated;
+   SELECT set_config(
+     'request.jwt.claims',
+     json_build_object('sub', :user_id::text, 'role', 'authenticated')::text,
+     true
+   );
+   ```
+4. All subsequent queries in that transaction are automatically filtered/guarded by PostgreSQL RLS (`docs/RLS_POLICIES.md`), providing defense-in-depth alongside FastAPI service guards.
+
+---
+
+## 5. Authentication & Authorization (`app/core/security.py`, `app/api/deps.py`)
+
+- **Supabase JWT Verification**:
+  - Supports asymmetric Supabase JWKS (`<SUPABASE_URL>/auth/v1/.well-known/jwks.json`) and/or `SUPABASE_JWT_SECRET` depending on project configuration.
+  - Validates `exp`, `iss` (`<SUPABASE_URL>/auth/v1`), `aud="authenticated"`, and `sub` UUID.
+- **Authoritative Role Lookup**:
+  - `get_current_user` queries `public.users WHERE id = :sub AND is_active = TRUE`.
+  - Attaches `role` (`SUPER_ADMIN`, `NETWORK_ADMIN`, `HOSPITAL_MANAGER`, `PHARMACY_STAFF`, `VIEWER`) and `hospital_id` from PostgreSQL.
+  - Never trusts frontend headers or JWT `user_metadata`.
+- **Admin User Provisioning**:
+  - `app/core/supabase_client.py` initializes the server-side Supabase client with `SUPABASE_SERVICE_ROLE_KEY` exclusively for admin user creation/invitation/deactivation and Storage signed URL generation.
+
+---
+
+## 6. Concurrency, Transactions & Simulation Safety
+
+1. **Row-Level Locking (`SELECT ... FOR UPDATE`)**:
+   - `InventoryRepository.lock_active_batches_fefo(hospital_id, medicine_id)` issues `.order_by(InventoryBatch.expiry_date.asc(), InventoryBatch.id.asc()).with_for_update()`.
+   - Applied uniformly across: daily consumption deduction, stock reservation, transfer dispatch, and transfer receipt.
+2. **Auditability**:
+   - Every stock balance change inserts an immutable `stock_movements` record and an `audit_logs` entry inside the same database transaction.
+3. **Simulation Isolation**:
+   - `SimulationService` reads production snapshots into `simulations` and `sim_inventory` tables and executes multi-day crisis modeling purely on `sim_inventory` / memory structures. No code path in `simulation_service.py` ever writes to `inventory_batches` or `stock_movements`.
+4. **LLM / AI Assistant Guardrails**:
+   - `assistant_service.py` (optional NL interface) may only call read-only deterministic query services (inventory summaries, forecast outputs, transfer validation checks). LLMs MUST NOT invent inventory values or directly mutate stock.
+
+---
+
+## 7. Environment Configuration (`backend/.env.example`)
+
+```env
+APP_ENV=development
+DEBUG=false
+API_V1_PREFIX=/api/v1
+CORS_ORIGINS=["http://localhost:5173"]
+
+# Supabase Auth & Server API
+SUPABASE_URL=<SUPABASE_URL>
+SUPABASE_PROJECT_REF=<SUPABASE_PROJECT_REF>
+SUPABASE_ANON_KEY=<SUPABASE_ANON_KEY>
+SUPABASE_SERVICE_ROLE_KEY=<SUPABASE_SERVICE_ROLE_KEY>
+SUPABASE_JWT_SECRET=<SUPABASE_JWT_SECRET>
+SUPABASE_JWKS_URL=<SUPABASE_URL>/auth/v1/.well-known/jwks.json
+
+# Supabase PostgreSQL
+DATABASE_URL=postgresql+asyncpg://<DB_USER>:<DB_PASSWORD>@<DB_HOST>:<DB_PORT>/<DB_NAME>?ssl=require
+DIRECT_DATABASE_URL=postgresql+asyncpg://<DB_USER>:<DB_PASSWORD>@<DIRECT_DB_HOST>:5432/<DB_NAME>?ssl=require
+
+# Supabase Storage Buckets
+SUPABASE_STORAGE_IMPORTS_BUCKET=csv-imports
+SUPABASE_STORAGE_EXPORTS_BUCKET=report-exports
+
+# Optional AI / Observability
+OPENAI_API_KEY=
+SENTRY_DSN=
 ```
-API Routes (endpoints/) 
-    → Dependencies (deps.py)
-    → Services (services/) 
-    → AI Algorithms (ai/)
-    → Database Models (models/)
-    → Schemas (schemas/)
-```
-- Routes: HTTP handling, serialization, validation delegation
-- Services: Business logic, transactions, orchestration
-- AI: Pure algorithms, deterministic, testable in isolation
-- Models: Data persistence only
-- Schemas: Request/response contracts
-
-### 2. Dependency Injection
-- `get_db`: Async database session
-- `get_current_user`: Authenticated user
-- `require_permission`: Role-based access control
-- `get_forecasting_service`: Service instances
-
-### 3. Async First
-- All DB operations async (asyncpg)
-- Background tasks for heavy operations
-- WebSocket support for real-time updates
-
-### 4. Error Handling
-```python
-# Custom exceptions
-class NotFoundError(AppException): status_code = 404
-class ValidationError(AppException): status_code = 422
-class BusinessRuleError(AppException): status_code = 409
-class UnauthorizedError(AppException): status_code = 401
-class ForbiddenError(AppException): status_code = 403
-
-# Global exception handler returns:
-{
-  "error": "ERROR_CODE",
-  "message": "Human readable message",
-  "details": {}  # Optional field-level errors
-}
-```
-
-## API Design Conventions
-
-### RESTful Endpoints
-| Resource | List | Create | Get | Update | Delete |
-|----------|------|--------|-----|--------|--------|
-| Hospitals | GET /hospitals | POST /hospitals | GET /hospitals/{id} | PATCH /hospitals/{id} | DELETE /hospitals/{id} |
-| Medicines | GET /medicines | POST /medicines | GET /medicines/{id} | PATCH /medicines/{id} | DELETE /medicines/{id} |
-| Inventory | GET /inventory | - | GET /inventory/{id} | PATCH /inventory/{id} | - |
-| Transfers | GET /transfers | POST /transfers | GET /transfers/{id} | PATCH /transfers/{id} | - |
-
-### Query Parameters
-- Pagination: `?page=1&size=20` (default size 20, max 100)
-- Filtering: `?field=value&field__in=val1,val2&field__gte=10`
-- Sorting: `?sort=field,-other_field`
-- Search: `?search=query`
-
-### Response Formats
-```python
-# Single resource
-{ "data": {...}, "meta": {} }
-
-# Collection
-{ "data": [...], "meta": { "page": 1, "size": 20, "total": 100, "pages": 5 } }
-
-# Error
-{ "error": "VALIDATION_ERROR", "message": "Invalid input", "details": { "field": "error" } }
-```
-
-## Business Logic Services
-
-### InventoryService
-- `get_stock_level(hospital_id, medicine_id)` → available, reserved, total
-- `reserve_stock(hospital_id, medicine_id, quantity, reason)` → reservation record
-- `release_reservation(reservation_id)` → release reserved qty
-- `adjust_stock(hospital_id, medicine_id, batch_id, quantity, movement_type)` → transactional
-- `get_batches_for_transfer(hospital_id, medicine_id, qty, max_expiry_days)` → FEFO batches
-
-### ForecastingService
-- `generate_forecast(hospital_id, medicine_id, horizon_days, model)` → ForecastResult
-- `evaluate_models(hospital_id, medicine_id)` → ModelComparison
-- `get_stockout_risk(hospital_id, medicine_id, horizon_days)` → RiskAssessment
-
-### RedistributionService
-- `find_surplus_hospitals(medicine_id, exclude_hospital_ids)` → List[SurplusHospital]
-- `find_deficit_hospitals(medicine_id, risk_threshold)` → List[DeficitHospital]
-- `match_donor_recipient(donor, recipient, medicine_id)` → TransferProposal
-- `validate_transfer(proposal)` → ValidationResult
-- `create_transfer_proposal(proposal)` → Transfer
-- `approve_transfer(transfer_id, user_id)` → Transfer
-- `dispatch_transfer(transfer_id, user_id, dispatched_batches)` → Transfer
-- `receive_transfer(transfer_id, user_id, received_batches)` → Transfer
-
-### ProcurementService
-- `generate_procurement_plan(hospital_ids, horizon_days)` → ProcurementPlan
-- `optimize_order_quantities(plan, budget_constraint)` → OptimizedPlan
-- `create_purchase_orders(plan)` → List[PurchaseOrder]
-
-### SimulatorService
-- `create_scenario(config)` → Scenario
-- `run_simulation(scenario_id)` → SimulationResult
-- `get_simulation_state(scenario_id)` → SimulationState
-- `reset_simulation(scenario_id)` → void
-
-## Authentication & Authorization
-
-### Roles
-- `SUPER_ADMIN`: Full system access, user management
-- `NETWORK_ADMIN`: All hospitals, transfers, procurement, settings
-- `HOSPITAL_MANAGER`: Own hospital inventory, transfers, consumption
-- `PHARMACY_STAFF`: Inventory operations, consumption recording
-- `VIEWER`: Read-only dashboard access
-
-### Permissions Matrix
-| Action | Super Admin | Network Admin | Hospital Manager | Pharmacy Staff | Viewer |
-|--------|-------------|---------------|------------------|----------------|--------|
-| Manage Users | ✓ | ✗ | ✗ | ✗ | ✗ |
-| Manage Hospitals | ✓ | ✓ | ✗ | ✗ | ✗ |
-| Manage Medicines | ✓ | ✓ | ✗ | ✗ | ✗ |
-| View All Inventory | ✓ | ✓ | Own | Own | ✓ |
-| Record Consumption | ✓ | ✓ | Own | Own | ✗ |
-| Create Transfers | ✓ | ✓ | Own (as donor) | ✗ | ✗ |
-| Approve Transfers | ✓ | ✓ | ✗ | ✗ | ✗ |
-| Dispatch/Receive | ✓ | ✓ | Own | Own | ✗ |
-| Procurement Planning | ✓ | ✓ | Own | ✗ | ✗ |
-| Run Simulations | ✓ | ✓ | ✗ | ✗ | ✗ |
-| View Analytics | ✓ | ✓ | Own | Own | ✓ |
-| Import/Export | ✓ | ✓ | Own | ✗ | ✗ |
-
-### JWT Token Structure
-```json
-{
-  "sub": "user_id",
-  "email": "user@hospital.com",
-  "role": "HOSPITAL_MANAGER",
-  "hospital_id": "hospital_uuid",
-  "permissions": ["inventory:read", "inventory:write"],
-  "exp": 1234567890,
-  "iat": 1234567890,
-  "type": "access"
-}
-```
-
-## Background Tasks
-- Forecast model retraining (daily)
-- Expiry alert generation (daily)
-- Procurement plan generation (weekly)
-- Simulation cleanup (expired scenarios)
-- CSV import processing (async)
-
-## WebSocket Events
-- `inventory.updated` → { hospital_id, medicine_id, new_levels }
-- `transfer.status_changed` → { transfer_id, status, timestamp }
-- `forecast.generated` → { hospital_id, medicine_id, forecast }
-- `alert.created` → { alert_type, severity, message }
-
-## Configuration (Pydantic Settings)
-```python
-class Settings(BaseSettings):
-    # Database
-    DATABASE_URL: str = "postgresql+asyncpg://user:pass@localhost/medichain"
-    DATABASE_ECHO: bool = False
-    
-    # Auth
-    SECRET_KEY: str
-    ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 480  # 8 hours
-    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
-    
-    # CORS
-    CORS_ORIGINS: List[str] = ["http://localhost:5173"]
-    
-    # AI
-    FORECAST_HORIZON_DAYS: List[int] = [7, 14, 30, 60, 90]
-    STOCKOUT_RISK_THRESHOLDS: Dict[str, float] = {"critical": 0.8, "high": 0.6, "medium": 0.4, "low": 0.2}
-    PROTECTED_DAYS_OF_SUPPLY: int = 7
-    
-    # Simulation
-    SIMULATION_MAX_DURATION_DAYS: int = 90
-    SIMULATION_CLEANUP_HOURS: int = 24
-    
-    # File Upload
-    MAX_CSV_SIZE_MB: int = 10
-    ALLOWED_CSV_COLUMNS: List[str] = [...]
-    
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
-```
-
-## Testing Strategy
-- **Unit**: Services, AI algorithms (mock DB)
-- **Integration**: API endpoints (test DB)
-- **Fixtures**: Factories for all models
-- **Async**: pytest-asyncio for async tests

@@ -157,8 +157,8 @@ export function DataTable({
           <thead>
             <tr>
               {columns.map(col => (
-                <th key={col.key} className="px-4 py-3 text-left text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
-                  <div className="h-4 w-3/4 animate-pulse bg-neutral-200 dark:bg-neutral-700 rounded" />
+                <th key={col.key} className="px-4 py-3 text-left text-xs font-semibold text-[#5B5052] uppercase tracking-wider">
+                  <div className="h-4 w-3/4 animate-pulse bg-[#F0E5D8] rounded-xl" />
                 </th>
               ))}
             </tr>
@@ -168,7 +168,7 @@ export function DataTable({
               <tr key={i}>
                 {columns.map(col => (
                   <td key={col.key} className="px-4 py-3">
-                    <div className="h-4 w-full animate-pulse bg-neutral-200 dark:bg-neutral-700 rounded" />
+                    <div className="h-4 w-full animate-pulse bg-[#F0E5D8] rounded-xl" />
                   </td>
                 ))}
               </tr>
@@ -185,13 +185,13 @@ export function DataTable({
         <div className="mb-4 flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
           {searchable && (
             <div className="relative max-w-xs w-full sm:w-64">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#766A68]" />
               <input
                 type="text"
                 placeholder={searchPlaceholder}
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 text-sm border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="w-full pl-10 pr-4 py-2.5 text-sm border border-[#D1C3B3] rounded-xl bg-white text-[#221A1D] placeholder-[#9A8E88] focus:outline-none focus:ring-2 focus:ring-[#C87555]/25 focus:border-[#C87555]"
               />
             </div>
           )}
@@ -203,12 +203,12 @@ export function DataTable({
         </div>
       )}
 
-      <div className="rounded-xl border border-neutral-200 dark:border-neutral-700 overflow-hidden">
+      <div className="rounded-2xl border border-[#E4D9CB] bg-white overflow-hidden shadow-sm">
         <table className="w-full" role="grid">
           {caption && <caption className="sr-only">{caption}</caption>}
 
           {showHeader && (
-            <thead className="bg-neutral-50 dark:bg-neutral-800/50">
+            <thead className="bg-[#F0E5D8]/70 border-b border-[#E4D9CB]">
               <tr>
                 {selectionMode !== 'none' && (
                   <th className="px-4 py-3 text-center">
@@ -217,7 +217,7 @@ export function DataTable({
                       checked={selectedRows.length === paginatedData.length && paginatedData.length > 0}
                       indeterminate={selectedRows.length > 0 && selectedRows.length < paginatedData.length}
                       onChange={handleSelectAll}
-                      className="w-4 h-4 text-primary-600 border-neutral-300 rounded focus:ring-primary-500"
+                      className="w-4 h-4 accent-[#C87555] border-[#D1C3B3] rounded"
                       aria-label="Select all rows"
                     />
                   </th>
@@ -226,10 +226,10 @@ export function DataTable({
                   <th
                     key={column.key}
                     className={clsx(
-                      'px-4 py-3 text-left text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wider',
+                      'px-4 py-3 text-left text-xs font-semibold text-[#5B5052] uppercase tracking-wider',
                       column.align && `text-${column.align}`,
                       column.width && `w-[${column.width}]`,
-                      sortable && column.sortable !== false && 'cursor-pointer hover:bg-neutral-100 dark:hover:bg-neutral-700 select-none'
+                      sortable && column.sortable !== false && 'cursor-pointer hover:bg-[#F0E5D8] select-none'
                     )}
                     style={{ width: column.width }}
                     onClick={() => handleSort(column.key)}
@@ -238,16 +238,16 @@ export function DataTable({
                     <div className="flex items-center gap-1">
                       <span>{column.header}</span>
                       {sortable && column.sortable !== false && sortConfig.key === column.key && (
-                        sortConfig.direction === 'asc' ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />
+                        sortConfig.direction === 'asc' ? <ChevronUp className="w-4 h-4 text-[#542B35]" /> : <ChevronDown className="w-4 h-4 text-[#542B35]" />
                       )}
                       {sortable && column.sortable !== false && sortConfig.key !== column.key && (
-                        <ChevronsUpDown className="w-4 h-4 text-neutral-300" />
+                        <ChevronsUpDown className="w-4 h-4 text-[#9A8E88]" />
                       )}
                     </div>
                   </th>
                 ))}
                 {columns.some(c => c.actions) && (
-                  <th className="px-4 py-3 text-right text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+                  <th className="px-4 py-3 text-right text-xs font-semibold text-[#5B5052] uppercase tracking-wider">
                     Actions
                   </th>
                 )}
@@ -255,12 +255,12 @@ export function DataTable({
             </thead>
           )}
 
-          <tbody className="divide-y divide-neutral-200 dark:divide-neutral-700 bg-white dark:bg-neutral-900">
+          <tbody className="divide-y divide-[#EFE7DC] bg-white">
             {paginatedData.length === 0 ? (
               <tr>
                 <td colSpan={columns.length + (selectionMode !== 'none' ? 1 : 0) + (columns.some(c => c.actions) ? 1 : 0)} className="px-4 py-12 text-center">
-                  {emptyIcon && <div className="mx-auto mb-3 text-neutral-300 dark:text-neutral-600">{emptyIcon}</div>}
-                  <p className="text-neutral-500 dark:text-neutral-400">{emptyMessage}</p>
+                  {emptyIcon && <div className="mx-auto mb-3 text-[#9A8E88]">{emptyIcon}</div>}
+                  <p className="text-[#5B5052]">{emptyMessage}</p>
                 </td>
               </tr>
             ) : (
@@ -268,15 +268,16 @@ export function DataTable({
                 <tr
                   key={getRowKey(row)}
                   className={clsx(
-                    striped && rowIndex % 2 === 1 && 'bg-neutral-50 dark:bg-neutral-800/50',
-                    hoverable && 'hover:bg-primary-50/50 dark:hover:bg-primary-900/10',
+                    'transition-colors',
+                    striped && rowIndex % 2 === 1 && 'bg-[#FAF7F2]/60',
+                    hoverable && 'hover:bg-[#F0E5D8]/40',
                     onRowClick && 'cursor-pointer',
-                    isSelected(row) && 'bg-primary-50 dark:bg-primary-900/20'
+                    isSelected(row) && 'bg-[#F7E7DF]/60'
                   )}
                   onClick={e => handleRowClick(row, e)}
                 >
                   {selectionMode !== 'none' && (
-                    <td className="px-4 py-3 text-center">
+                    <td className="px-4 py-3.5 text-center">
                       <input
                         type="checkbox"
                         checked={isSelected(row)}
@@ -285,19 +286,19 @@ export function DataTable({
                           const key = getRowKey(row)
                           onSelectionChange?.(isSelected(row) ? selectedRows.filter(k => k !== key) : [...selectedRows, key])
                         }}
-                        className="w-4 h-4 text-primary-600 border-neutral-300 rounded focus:ring-primary-500"
+                        className="w-4 h-4 accent-[#C87555] border-[#D1C3B3] rounded"
                       />
                     </td>
                   )}
                   {columns.map(column => (
-                    <td key={column.key} className={clsx('px-4 py-3 text-sm text-neutral-700 dark:text-neutral-300', column.align && `text-${column.align}`)}>
+                    <td key={column.key} className={clsx('px-4 py-3.5 text-sm text-[#221A1D]', column.align && `text-${column.align}`)}>
                       {column.render
                         ? column.render(getNestedValue(row, column.key), row, rowIndex)
                         : getNestedValue(row, column.key) ?? '—'}
                     </td>
                   ))}
                   {columns.some(c => c.actions) && (
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3.5 text-right">
                       <div className="flex items-center justify-end gap-1">
                         {columns.find(c => c.actions)?.actions?.map((action, i) => (
                           <button
@@ -307,8 +308,8 @@ export function DataTable({
                               action.onClick(row, e)
                             }}
                             className={clsx(
-                              'p-1.5 rounded-lg text-neutral-500 hover:text-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors',
-                              action.variant === 'danger' && 'text-danger-500 hover:text-danger-700 hover:bg-danger-50'
+                              'p-1.5 rounded-xl text-[#5B5052] hover:text-[#221A1D] hover:bg-[#F0E5D8] transition-colors',
+                              action.variant === 'danger' && 'text-[#A93838] hover:text-[#8F2D2D] hover:bg-[#FBF2F2]'
                             )}
                             aria-label={action.label}
                             disabled={action.disabled?.(row)}
@@ -326,8 +327,8 @@ export function DataTable({
         </table>
 
         {pagination && totalPages > 1 && (
-          <div className="px-4 py-3 border-t border-neutral-200 dark:border-neutral-700 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="text-sm text-neutral-500 dark:text-neutral-400">
+          <div className="px-4 py-3.5 border-t border-[#E4D9CB] bg-[#FAF7F2] flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="text-xs font-medium text-[#5B5052]">
               Showing {(currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, filteredData.length)} of {filteredData.length} results
             </div>
             <div className="flex items-center gap-2">
@@ -359,7 +360,7 @@ export function DataTable({
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </Button>
-                <span className="px-3 text-sm text-neutral-700 dark:text-neutral-300">
+                <span className="px-3 text-xs font-semibold text-[#542B35]">
                   Page {currentPage} of {totalPages}
                 </span>
                 <Button

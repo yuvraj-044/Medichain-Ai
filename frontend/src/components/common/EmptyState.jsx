@@ -113,8 +113,8 @@ export function EmptyState({
           {icon || defaultIcons[iconType] || defaultIcons.default}
         </div>
       )}
-      <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-2">{title}</h3>
-      <p className="text-neutral-500 dark:text-neutral-400 mb-6 max-w-sm mx-auto">{description}</p>
+      <h3 className="font-display text-lg font-semibold text-[#221A1D] mb-2">{title}</h3>
+      <p className="text-sm text-[#5B5052] mb-6 max-w-sm mx-auto">{description}</p>
       <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
         {action && (
           <Button {...action} className={clsx('w-full sm:w-auto', action.className)}>
@@ -135,7 +135,7 @@ export function EmptyState({
   }
 
   return (
-    <div className={clsx('bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl', className)}>
+    <div className={clsx('bg-white border border-[#E4D9CB] rounded-2xl', className)}>
       {content}
     </div>
   )

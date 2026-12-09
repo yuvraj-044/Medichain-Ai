@@ -9,9 +9,7 @@ import {
 import {
   Building2,
   Pill,
-  AlertTriangle,
   Clock,
-  TrendingUp,
   Package,
   Activity,
   ShoppingCart,
@@ -59,9 +57,9 @@ export default function Dashboard() {
       <div className="card p-8">
         <EmptyState
           iconType="data"
-          title="Telemetry Feed Interrupted"
-          description="Could not reach the analytics backend. Verify the FastAPI server is running on port 8000."
-          action={{ children: 'Reconnect Feed', onClick: handleRefreshAll }}
+          title="Unable to load supply chain overview"
+          description="Could not reach the backend service. Ensure the FastAPI server is running on port 8000."
+          action={{ children: 'Retry Connection', onClick: handleRefreshAll }}
         />
       </div>
     )
@@ -82,32 +80,32 @@ export default function Dashboard() {
   const expiredCount = expiryStats?.expired_batches ?? 0
 
   return (
-    <div className="space-y-6">
-      {/* Command Header Strip */}
-      <div className="card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+    <div className="space-y-7">
+      {/* Editorial Overview Header */}
+      <div className="card p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
         <div>
-          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-primary-500 dark:text-success-400">
-            <Activity className="w-3.5 h-3.5" />
-            <span>Live Supply Chain Telemetry</span>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#F0E5D8] text-xs font-semibold uppercase tracking-wider text-[#542B35]">
+            <Activity className="w-3.5 h-3.5 text-[#C87555]" />
+            <span>Network Supply Overview</span>
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold mt-1">
-            Command Center
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#221A1D] mt-2.5">
+            Hospital Supply Command
           </h1>
-          <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1">
-            Operator <span className="font-semibold text-neutral-900 dark:text-neutral-100">{user?.full_name || 'Admin'}</span> · Monitoring{' '}
-            <span className="font-mono font-semibold">{networkOverview.total_hospitals || 0}</span> facilities &{' '}
-            <span className="font-mono font-semibold">{(inventoryData.total_units || 0).toLocaleString()}</span> active units
+          <p className="text-sm text-[#5B5052] mt-1.5">
+            Signed in as <span className="font-semibold text-[#221A1D]">{user?.full_name || 'Operator'}</span> · Tracking{' '}
+            <span className="font-semibold text-[#542B35] tabular-nums">{networkOverview.total_hospitals || 0}</span> facilities and{' '}
+            <span className="font-semibold text-[#542B35] tabular-nums">{(inventoryData.total_units || 0).toLocaleString()}</span> active units
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Link to="/redistribution" className="btn-primary btn-sm">
-            <ArrowRightLeft className="w-3.5 h-3.5" />
-            Smart Redistribution
+            <ArrowRightLeft className="w-4 h-4" />
+            Redistribution Network
           </Link>
-          <Link to="/simulator" className="btn-outline btn-sm">
-            <Zap className="w-3.5 h-3.5 text-danger-500" />
-            Crisis Simulator
+          <Link to="/simulator" className="btn-secondary btn-sm">
+            <Zap className="w-4 h-4 text-[#542B35]" />
+            Scenario Simulator
           </Link>
           <Button
             variant="outline"
@@ -115,125 +113,158 @@ export default function Dashboard() {
             onClick={handleRefreshAll}
             leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
           >
-            Sync
+            Refresh
           </Button>
         </div>
       </div>
 
-      {/* Architectural 4-Cell Ledger Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 border border-neutral-200 dark:border-neutral-800 rounded-lg overflow-hidden bg-neutral-0 dark:bg-neutral-900 divide-y sm:divide-y-0 sm:divide-x divide-neutral-200 dark:divide-neutral-800">
-        <div className="p-5 flex flex-col justify-between">
+      {/* 4-Metric Editorial Ledger Strip (Clickable Navigation Cards) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 border border-[#E4D9CB] rounded-2xl overflow-hidden bg-white shadow-sm divide-y sm:divide-y-0 sm:divide-x divide-[#E4D9CB]">
+        <Link to="/hospitals" className="p-6 flex flex-col justify-between hover:bg-[#FAF7F2]/70 transition-colors">
           <div className="flex items-center justify-between">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-neutral-500">
-              Network Facilities
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#766A68]">
+              Hospitals
             </span>
-            <Building2 className="w-4 h-4 text-primary-500 dark:text-success-400" />
+            <span className="w-8 h-8 rounded-xl bg-[#F0E5D8] text-[#542B35] flex items-center justify-center">
+              <Building2 className="w-4 h-4" />
+            </span>
           </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="font-display text-3xl font-bold tabular-nums">
+          <div className="mt-4 flex items-baseline justify-between">
+            <span className="font-display text-3xl font-bold text-[#221A1D] tabular-nums">
               {networkOverview.total_hospitals || 0}
             </span>
-            <span className="font-mono text-xs text-neutral-500">
-              {networkOverview.active_transfers || 0} active transfers
+            <span className="text-xs font-medium text-[#5B5052]">
+              {networkOverview.pending_transfers || 0} waiting approval · {networkOverview.completed_transfers || 0} delivered
             </span>
           </div>
-          <div className="mt-3 pt-2.5 border-t border-neutral-200/70 dark:border-neutral-800 flex items-center justify-between text-xs text-neutral-500">
+          <div className="mt-4 pt-3 border-t border-[#EFE7DC] flex items-center justify-between text-xs text-[#5B5052]">
             <span>{networkOverview.total_medicines || 0} cataloged medicines</span>
-            <Link to="/hospitals" className="text-primary-500 dark:text-success-400 hover:underline inline-flex items-center gap-0.5">
-              Inspect <ArrowUpRight className="w-3 h-3" />
-            </Link>
-          </div>
-        </div>
-
-        <div className="p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-neutral-500">
-              Inventory Valuation
+            <span className="font-semibold text-[#C87555] inline-flex items-center gap-0.5">
+              View <ArrowUpRight className="w-3.5 h-3.5" />
             </span>
-            <Package className="w-4 h-4 text-info-500 dark:text-info-400" />
           </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="font-display text-3xl font-bold tabular-nums">
+        </Link>
+
+        <Link to="/inventory" className="p-6 flex flex-col justify-between hover:bg-[#FAF7F2]/70 transition-colors">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#766A68]">
+              Medicine Inventory
+            </span>
+            <span className="w-8 h-8 rounded-xl bg-[#F0E5D8] text-[#542B35] flex items-center justify-center">
+              <Package className="w-4 h-4" />
+            </span>
+          </div>
+          <div className="mt-4 flex items-baseline justify-between">
+            <span className="font-display text-3xl font-bold text-[#221A1D] tabular-nums">
               ${Math.round(totalInventoryVal).toLocaleString()}
             </span>
-            <span className="font-mono text-xs text-neutral-500">
+            <span className="text-xs font-medium text-[#5B5052]">
               {inventoryData.total_batches || 0} batches
             </span>
           </div>
-          <div className="mt-3 pt-2.5 border-t border-neutral-200/70 dark:border-neutral-800 flex items-center justify-between text-xs text-neutral-500">
-            <span>{(inventoryData.total_available || 0).toLocaleString()} available units</span>
-            <Link to="/inventory" className="text-primary-500 dark:text-success-400 hover:underline inline-flex items-center gap-0.5">
-              Ledger <ArrowUpRight className="w-3 h-3" />
-            </Link>
-          </div>
-        </div>
-
-        <div className="p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-neutral-500">
-              Stockout Risk
+          <div className="mt-4 pt-3 border-t border-[#EFE7DC] flex items-center justify-between text-xs text-[#5B5052]">
+            <span>{(inventoryData.total_available || 0).toLocaleString()} usable units</span>
+            <span className="font-semibold text-[#C87555] inline-flex items-center gap-0.5">
+              Open Stock <ArrowUpRight className="w-3.5 h-3.5" />
             </span>
-            <ShieldAlert className="w-4 h-4 text-danger-500" />
           </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="font-display text-3xl font-bold tabular-nums text-danger-500">
+        </Link>
+
+        <Link to="/forecasting" className="p-6 flex flex-col justify-between hover:bg-[#FBF2F2]/40 transition-colors">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#766A68]">
+              Medicines Running Out
+            </span>
+            <span className="w-8 h-8 rounded-xl bg-[#FBF2F2] text-[#A93838] border border-[#EAC2C2] flex items-center justify-center">
+              <ShieldAlert className="w-4 h-4" />
+            </span>
+          </div>
+          <div className="mt-4 flex items-baseline justify-between">
+            <span className="font-display text-3xl font-bold text-[#A93838] tabular-nums">
               {criticalCount}
             </span>
             <Badge variant={criticalCount > 0 ? 'critical' : 'low'}>
-              {highCount} HIGH
+              {highCount} high risk
             </Badge>
           </div>
-          <div className="mt-3 pt-2.5 border-t border-neutral-200/70 dark:border-neutral-800 flex items-center justify-between text-xs text-neutral-500">
-            <span>Critical alerts (&lt;7d supply)</span>
-            <Link to="/forecasting" className="text-danger-500 hover:underline inline-flex items-center gap-0.5">
-              Triage <ArrowUpRight className="w-3 h-3" />
-            </Link>
-          </div>
-        </div>
-
-        <div className="p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-neutral-500">
-              Expiry Horizon (30d)
+          <div className="mt-4 pt-3 border-t border-[#EFE7DC] flex items-center justify-between text-xs text-[#5B5052]">
+            <span>Less than 7 days supply</span>
+            <span className="font-semibold text-[#A93838] inline-flex items-center gap-0.5">
+              Inspect Risk <ArrowUpRight className="w-3.5 h-3.5" />
             </span>
-            <Clock className="w-4 h-4 text-warning-500" />
           </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="font-display text-3xl font-bold tabular-nums text-warning-500">
+        </Link>
+
+        <Link to="/expiry" className="p-6 flex flex-col justify-between hover:bg-[#FCF8EE]/50 transition-colors">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#766A68]">
+              Expiring Within 30d
+            </span>
+            <span className="w-8 h-8 rounded-xl bg-[#FCF8EE] text-[#7F5B1B] border border-[#F0DCB1] flex items-center justify-center">
+              <Clock className="w-4 h-4" />
+            </span>
+          </div>
+          <div className="mt-4 flex items-baseline justify-between">
+            <span className="font-display text-3xl font-bold text-[#B88735] tabular-nums">
               {expiring30}
             </span>
-            <span className="font-mono text-xs text-neutral-500">
+            <span className="text-xs font-medium text-[#7F5B1B]">
               {expiredCount} expired
             </span>
           </div>
-          <div className="mt-3 pt-2.5 border-t border-neutral-200/70 dark:border-neutral-800 flex items-center justify-between text-xs text-neutral-500">
-            <span>Est. risk ${Math.round(inventoryData.expiring_value || 0).toLocaleString()}</span>
-            <Link to="/expiry" className="text-warning-600 dark:text-warning-400 hover:underline inline-flex items-center gap-0.5">
-              FEFO <ArrowUpRight className="w-3 h-3" />
-            </Link>
+          <div className="mt-4 pt-3 border-t border-[#EFE7DC] flex items-center justify-between text-xs text-[#5B5052]">
+            <span>At-risk value ${Math.round(inventoryData.expiring_value || 0).toLocaleString()}</span>
+            <span className="font-semibold text-[#946A25] inline-flex items-center gap-0.5">
+              Expiry Watch <ArrowUpRight className="w-3.5 h-3.5" />
+            </span>
           </div>
-        </div>
+        </Link>
       </div>
 
-      {/* Main Telemetry Grid */}
+      {/* Quick Action Bar for Transfers & Recommended Purchases */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Link to="/transfers" className="card p-4 flex items-center justify-between hover:border-[#C87555] transition-colors">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-[#766A68]">Transfers Waiting Approval</div>
+            <div className="font-display text-2xl font-bold text-[#542B35] mt-1">{networkOverview.pending_transfers || 0}</div>
+          </div>
+          <ArrowRightLeft className="w-5 h-5 text-[#C87555]" />
+        </Link>
+        <Link to="/procurement" className="card p-4 flex items-center justify-between hover:border-[#C87555] transition-colors">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-[#766A68]">Recommended Purchases</div>
+            <div className="font-display text-2xl font-bold text-[#542B35] mt-1">{procurementStats?.total_recommendations ?? networkOverview.procurement_recommendations ?? 0}</div>
+          </div>
+          <ShoppingCart className="w-5 h-5 text-[#C87555]" />
+        </Link>
+        <Link to="/medicines" className="card p-4 flex items-center justify-between hover:border-[#C87555] transition-colors">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-[#766A68]">Tracked Medicines</div>
+            <div className="font-display text-2xl font-bold text-[#542B35] mt-1">{networkOverview.total_medicines || 0}</div>
+          </div>
+          <Pill className="w-5 h-5 text-[#C87555]" />
+        </Link>
+      </div>
+
+      {/* Main Content Two-Column Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        {/* Left 7 Cols: Consumption Waveform & Recent Movements */}
-        <div className="xl:col-span-7 space-y-6">
-          <div className="card p-5">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+        {/* Left 7 Cols */}
+        <div className="xl:col-span-7 min-w-0 space-y-6">
+          <div className="card p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
               <div>
-                <div className="font-mono text-[11px] uppercase tracking-wider text-neutral-500">
-                  Network Dispensing Velocity
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#C87555]">
+                  Dispensing Trend
                 </div>
-                <h2 className="font-display text-lg font-bold">
-                  30-Day Consumption Waveform
+                <h2 className="font-display text-lg font-bold text-[#221A1D] mt-0.5">
+                  30-Day Network Consumption
                 </h2>
               </div>
-              <div className="flex items-center gap-3 font-mono text-xs">
-                <span className="px-2.5 py-1 rounded bg-neutral-100 dark:bg-neutral-800">
-                  Total: <strong>{(consumptionData.total_consumption || 0).toLocaleString()}</strong> units
+              <div className="flex items-center gap-2 text-xs">
+                <span className="px-3 py-1.5 rounded-xl bg-[#F0E5D8] text-[#221A1D] font-medium tabular-nums">
+                  Total: <strong>{(consumptionData.total_consumption || 0).toLocaleString()}</strong>
                 </span>
-                <span className="px-2.5 py-1 rounded bg-neutral-100 dark:bg-neutral-800">
+                <span className="px-3 py-1.5 rounded-xl bg-[#FAF7F2] border border-[#E4D9CB] text-[#542B35] font-medium tabular-nums">
                   Avg: <strong>{consumptionData.avg_daily || 0}</strong>/day
                 </span>
               </div>
@@ -247,7 +278,7 @@ export default function Dashboard() {
                   {
                     key: 'consumption',
                     name: 'Daily Units Dispensed',
-                    color: '#0a5c4a',
+                    color: '#C87555',
                   },
                 ]}
                 height={280}
@@ -257,34 +288,33 @@ export default function Dashboard() {
               <EmptyState
                 iconType="forecast"
                 title="No consumption history"
-                description="Record daily dispensing in Inventory to see network velocity."
+                description="Record daily dispensing in Medicine Inventory to track trends."
               />
             )}
           </div>
 
-          {/* Live Stock Ledger Movements */}
           <div className="card overflow-hidden">
-            <div className="px-5 py-4 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between">
+            <div className="px-6 py-4 border-b border-[#E4D9CB] bg-[#FAF7F2] flex items-center justify-between">
               <div>
-                <div className="font-mono text-[11px] uppercase tracking-wider text-neutral-500">
-                  Audit Trail
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#766A68]">
+                  Activity Log
                 </div>
-                <h2 className="font-display text-lg font-bold">Recent Stock Movements</h2>
+                <h2 className="font-display text-lg font-bold text-[#221A1D]">
+                  Recent Stock Movements
+                </h2>
               </div>
               <Link to="/inventory" className="btn-outline btn-sm">
-                Full Ledger
+                Full Inventory
               </Link>
             </div>
 
             {recentActivity.length > 0 ? (
-              <div className="divide-y divide-neutral-200/70 dark:divide-neutral-800">
+              <div className="divide-y divide-[#EFE7DC]">
                 {recentActivity.slice(0, 6).map((act) => (
-                  <div key={act.id} className="px-5 py-3 flex items-center justify-between gap-4">
+                  <div key={act.id} className="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-[#FAF7F2] transition-colors">
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">
-                        {act.message}
-                      </p>
-                      <p className="font-mono text-[11px] text-neutral-500 mt-0.5">
+                      <p className="text-sm font-medium text-[#221A1D] truncate">{act.message}</p>
+                      <p className="text-xs text-[#766A68] mt-0.5">
                         {act.time ? new Date(act.time).toLocaleString() : 'Recent'}
                       </p>
                     </div>
@@ -299,22 +329,24 @@ export default function Dashboard() {
                 <EmptyState
                   iconType="data"
                   title="No stock movements recorded yet"
-                  description="Adjustments, transfers, and consumption appear here."
+                  description="Adjustments, transfers, and dispensing appear here."
                 />
               </div>
             )}
           </div>
         </div>
 
-        {/* Right 5 Cols: Critical Stockout Triage & Quick Intelligence */}
+        {/* Right 5 Cols */}
         <div className="xl:col-span-5 space-y-6">
           <div className="card overflow-hidden">
-            <div className="px-5 py-4 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between">
+            <div className="px-6 py-4 border-b border-[#E4D9CB] bg-[#FAF7F2] flex items-center justify-between">
               <div>
-                <div className="font-mono text-[11px] uppercase tracking-wider text-danger-500">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#A93838]">
                   Priority Triage
                 </div>
-                <h2 className="font-display text-lg font-bold">Stockout Risk Queue</h2>
+                <h2 className="font-display text-lg font-bold text-[#221A1D]">
+                  Stockout Risk Queue
+                </h2>
               </div>
               <Link to="/redistribution" className="btn-outline btn-sm">
                 Resolve
@@ -322,41 +354,39 @@ export default function Dashboard() {
             </div>
 
             {topRisks.length > 0 ? (
-              <div className="divide-y divide-neutral-200/70 dark:divide-neutral-800">
+              <div className="divide-y divide-[#EFE7DC]">
                 {topRisks.slice(0, 6).map((risk, i) => {
                   const dos = Number(risk.days_of_supply ?? 0)
                   const score = Number(risk.risk_score ?? 0)
                   const pct = Math.min(100, Math.max(4, (dos / 30) * 100))
                   return (
-                    <div key={`${risk.hospital_id}-${risk.medicine_id}-${i}`} className="px-5 py-3.5">
+                    <div key={`${risk.hospital_id}-${risk.medicine_id}-${i}`} className="px-6 py-4">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <div className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate">
+                          <div className="text-sm font-semibold text-[#221A1D] truncate">
                             {risk.medicine_name}
                           </div>
-                          <div className="text-xs text-neutral-500 dark:text-neutral-400 truncate">
-                            {risk.hospital_name}
-                          </div>
+                          <div className="text-xs text-[#5B5052] truncate">{risk.hospital_name}</div>
                         </div>
                         <Badge variant={score >= 80 ? 'critical' : score >= 60 ? 'high' : 'medium'}>
                           {risk.risk_level || `${score}/100`}
                         </Badge>
                       </div>
                       <div className="mt-2.5 flex items-center gap-3">
-                        <div className="flex-1 h-1.5 rounded-full bg-neutral-200 dark:bg-neutral-800 overflow-hidden">
+                        <div className="flex-1 h-2 rounded-full bg-[#F0E5D8] overflow-hidden">
                           <div
                             className={clsx(
                               'h-full rounded-full transition-all',
                               score >= 80
-                                ? 'bg-danger-500'
+                                ? 'bg-[#A93838]'
                                 : score >= 60
-                                ? 'bg-warning-500'
-                                : 'bg-primary-500'
+                                ? 'bg-[#D6A34D]'
+                                : 'bg-[#542B35]'
                             )}
                             style={{ width: `${pct}%` }}
                           />
                         </div>
-                        <span className="font-mono text-[11px] tabular-nums text-neutral-600 dark:text-neutral-300">
+                        <span className="text-xs font-semibold tabular-nums text-[#542B35]">
                           {dos.toFixed(1)}d supply
                         </span>
                       </div>
@@ -375,53 +405,49 @@ export default function Dashboard() {
             )}
           </div>
 
-          {/* Procurement & Quick Launch Matrix */}
-          <div className="card p-5 space-y-4">
+          {/* Warm Sand Secondary Action Panel */}
+          <div className="card-sand p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <div className="font-mono text-[11px] uppercase tracking-wider text-neutral-500">
-                  Procurement Pulse
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#542B35]">
+                  Procurement Overview
                 </div>
-                <h2 className="font-display text-lg font-bold">Order Readiness</h2>
+                <h2 className="font-display text-lg font-bold text-[#221A1D]">Order Readiness</h2>
               </div>
-              <ShoppingCart className="w-4 h-4 text-primary-500 dark:text-success-400" />
+              <ShoppingCart className="w-5 h-5 text-[#C87555]" />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-md bg-neutral-50 dark:bg-neutral-950/60 border border-neutral-200 dark:border-neutral-800">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-neutral-500">
-                  Recommended Orders
-                </div>
-                <div className="font-display text-2xl font-bold tabular-nums mt-1">
+              <div className="p-4 rounded-xl bg-white border border-[#E4D4C2]">
+                <div className="text-xs font-medium text-[#766A68]">Recommended Orders</div>
+                <div className="font-display text-2xl font-bold text-[#221A1D] tabular-nums mt-1">
                   {procurementStats?.total_recommendations ?? 0}
                 </div>
               </div>
-              <div className="p-3.5 rounded-md bg-neutral-50 dark:bg-neutral-950/60 border border-neutral-200 dark:border-neutral-800">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-neutral-500">
-                  Est. Procurement
-                </div>
-                <div className="font-display text-2xl font-bold tabular-nums mt-1">
+              <div className="p-4 rounded-xl bg-white border border-[#E4D4C2]">
+                <div className="text-xs font-medium text-[#766A68]">Estimated Cost</div>
+                <div className="font-display text-2xl font-bold text-[#542B35] tabular-nums mt-1">
                   ${Math.round(procurementStats?.total_estimated_cost ?? 0).toLocaleString()}
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-2">
-              <Link to="/network-map" className="btn-secondary btn-sm justify-start">
-                <Map className="w-3.5 h-3.5 text-primary-500 dark:text-success-400" />
-                Live Network Map
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <Link to="/network-map" className="btn-outline btn-sm justify-start">
+                <Map className="w-3.5 h-3.5 text-[#542B35]" />
+                Network Map
               </Link>
-              <Link to="/ai-assistant" className="btn-secondary btn-sm justify-start">
-                <Bot className="w-3.5 h-3.5 text-info-500" />
-                Ask AI Copilot
+              <Link to="/ai-assistant" className="btn-outline btn-sm justify-start">
+                <Bot className="w-3.5 h-3.5 text-[#C87555]" />
+                AI Assistant
               </Link>
-              <Link to="/procurement" className="btn-secondary btn-sm justify-start">
-                <ShoppingCart className="w-3.5 h-3.5 text-warning-500" />
-                EOQ Planner
+              <Link to="/procurement" className="btn-outline btn-sm justify-start">
+                <ShoppingCart className="w-3.5 h-3.5 text-[#B88735]" />
+                Procurement
               </Link>
-              <Link to="/medicines" className="btn-secondary btn-sm justify-start">
-                <Pill className="w-3.5 h-3.5 text-danger-500" />
-                WHO ATC Catalog
+              <Link to="/medicines" className="btn-outline btn-sm justify-start">
+                <Pill className="w-3.5 h-3.5 text-[#542B35]" />
+                Medicine Catalog
               </Link>
             </div>
           </div>

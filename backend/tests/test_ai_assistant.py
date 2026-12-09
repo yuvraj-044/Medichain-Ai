@@ -565,5 +565,43 @@ class TestAssistantResponse:
         assert data["timestamp"] == "2024-01-01T12:00:00"
 
 
+class TestGroqAdapterAndResolver:
+    """Verify Groq Cloud adapter and _resolve_provider priority"""
+
+    @pytest.mark.asyncio
+    async def test_groq_adapter_missing_key_returns_unavailable(self):
+        from app.ai.assistant.adapter import GroqAdapter, LLMMessage, LLMProvider
+
+        adapter = GroqAdapter(api_key="")
+        assert adapter.provider == LLMProvider.GROQ
+        assert await adapter.is_available() is False
+        res = await adapter.generate([LLMMessage(role="user", content="hello")])
+        assert res.success is False
+        assert "GROQ_API_KEY" in (res.error or "")
+
+    @pytest.mark.asyncio
+    async def test_groq_adapter_factory_and_provider_resolution(self, monkeypatch):
+        from app.ai.assistant.adapter import GroqAdapter, create_llm_adapter
+        from app.api.v1.endpoints.ai_assistant import _resolve_provider
+        from app.core.config import settings
+
+        adapter = create_llm_adapter("groq", api_key="gsk_test_key")
+        assert isinstance(adapter, GroqAdapter)
+        assert adapter.model == "llama-3.3-70b-versatile"
+
+        monkeypatch.setattr(settings, "LLM_PROVIDER", "auto")
+        monkeypatch.setattr(settings, "GROQ_API_KEY", "gsk_test_key")
+        monkeypatch.setattr(settings, "GROQ_MODEL", "llama-3.3-70b-versatile")
+        provider, kwargs = _resolve_provider()
+        assert provider == "groq"
+        assert kwargs["api_key"] == "gsk_test_key"
+        assert kwargs["llm_model"] == "llama-3.3-70b-versatile"
+
+        # Ensure AssistantService initializes cleanly without 'model' kwarg collision
+        svc = AssistantService(db=MagicMock(), llm_provider=provider, **kwargs)
+        assert svc.llm_provider == "groq"
+        assert svc.llm_model == "llama-3.3-70b-versatile"
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

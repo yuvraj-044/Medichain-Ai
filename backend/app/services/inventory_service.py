@@ -250,8 +250,9 @@ class InventoryService:
         Adjust inventory stock transactionally.
         Creates stock movement record and updates batch quantity.
         """
-        # Get batch with lock
-        batch = await self.db.get(InventoryBatch, request.batch_id)
+        # Get batch with lock (PostgreSQL FOR UPDATE)
+        lock_stmt = select(InventoryBatch).where(InventoryBatch.id == request.batch_id).with_for_update()
+        batch = (await self.db.execute(lock_stmt)).scalar_one_or_none()
         if not batch or batch.deleted_at:
             raise NotFoundError("Batch not found")
 
@@ -331,7 +332,8 @@ class InventoryService:
         Reserve stock from a specific batch.
         Uses ADJUSTMENT_OUT movement type internally for tracking.
         """
-        batch = await self.db.get(InventoryBatch, request.batch_id)
+        lock_stmt = select(InventoryBatch).where(InventoryBatch.id == request.batch_id).with_for_update()
+        batch = (await self.db.execute(lock_stmt)).scalar_one_or_none()
         if not batch or batch.deleted_at:
             raise NotFoundError("Batch not found")
 
@@ -507,7 +509,7 @@ class InventoryService:
             joinedload(StockMovement.medicine),
             joinedload(StockMovement.batch),
             joinedload(StockMovement.performed_by_user),
-        ).where(StockMovement.deleted_at.is_(None))
+        )
 
         if hospital_id:
             query = query.where(StockMovement.hospital_id == hospital_id)
@@ -543,11 +545,11 @@ class InventoryService:
                 batch_number=m.batch.batch_number if m.batch else "Unknown",
                 movement_type=m.movement_type,
                 quantity=m.quantity,
-                quantity_before=m.quantity_before,
-                quantity_after=m.quantity_after,
+                quantity_before=m.quantity_before if m.quantity_before is not None else 0,
+                quantity_after=m.quantity_after if m.quantity_after is not None else 0,
                 reference_type=m.reference_type,
                 reference_id=m.reference_id,
-                reason=m.reason,
+                reason=m.reason or m.notes or (m.movement_type.value if hasattr(m.movement_type, "value") else str(m.movement_type)),
                 notes=m.notes,
                 performed_by=m.performed_by,
                 performed_by_name=m.performed_by_user.full_name if m.performed_by_user else None,
@@ -688,6 +690,7 @@ class InventoryService:
             storage_location=storage_location,
         )
         self.db.add(batch)
+        await self.db.flush()
 
         # Create initial stock movement
         movement = StockMovement(

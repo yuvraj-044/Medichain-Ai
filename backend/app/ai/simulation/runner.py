@@ -1094,7 +1094,7 @@ class SimulationRunner:
             findings.append(f"{total_waste} units wasted due to expiry during simulation")
 
         # Procurement needs
-        total_orders = sum(len(h.procurement_orders) for h in hospital_results.values())
+        total_orders = sum(len(h.procurement_orders) for h in state.hospitals.values())
         if total_orders > 0:
             findings.append(f"{total_orders} emergency procurement orders needed")
 

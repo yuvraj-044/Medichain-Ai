@@ -175,36 +175,36 @@ export default function Simulator() {
             </Button>
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 border border-neutral-200 dark:border-neutral-800 rounded-md divide-y lg:divide-y-0 lg:divide-x divide-neutral-200 dark:divide-neutral-800">
+          <div className="grid grid-cols-2 lg:grid-cols-4 border border-[#E4D9CB] rounded-2xl overflow-hidden bg-[#FAF7F2] divide-y lg:divide-y-0 lg:divide-x divide-[#E4D9CB]">
             <div className="p-4">
-              <div className="font-mono text-[10px] uppercase text-neutral-500 flex items-center gap-1">
-                <AlertTriangle className="w-3 h-3 text-danger-500" /> Stockout Events
+              <div className="text-xs font-semibold uppercase text-[#766A68] flex items-center gap-1">
+                <AlertTriangle className="w-3.5 h-3.5 text-[#A93838]" /> Stockout Events
               </div>
-              <div className="font-display text-2xl font-bold text-danger-500 mt-1">
+              <div className="font-display text-2xl font-bold text-[#A93838] mt-1 tabular-nums">
                 {selectedResults.total_stockout_events ?? 0}
               </div>
             </div>
             <div className="p-4">
-              <div className="font-mono text-[10px] uppercase text-neutral-500 flex items-center gap-1">
-                <Truck className="w-3 h-3 text-primary-500" /> Transfers Executed
+              <div className="text-xs font-semibold uppercase text-[#766A68] flex items-center gap-1">
+                <Truck className="w-3.5 h-3.5 text-[#542B35]" /> Transfers Executed
               </div>
-              <div className="font-display text-2xl font-bold mt-1">
+              <div className="font-display text-2xl font-bold text-[#221A1D] mt-1 tabular-nums">
                 {selectedResults.total_transfers_executed ?? 0}
               </div>
             </div>
             <div className="p-4">
-              <div className="font-mono text-[10px] uppercase text-neutral-500 flex items-center gap-1">
-                <ShoppingCart className="w-3 h-3 text-warning-500" /> Emergency POs
+              <div className="text-xs font-semibold uppercase text-[#766A68] flex items-center gap-1">
+                <ShoppingCart className="w-3.5 h-3.5 text-[#B88735]" /> Emergency POs
               </div>
-              <div className="font-display text-2xl font-bold mt-1">
+              <div className="font-display text-2xl font-bold text-[#221A1D] mt-1 tabular-nums">
                 {selectedResults.total_procurement_orders ?? 0}
               </div>
             </div>
             <div className="p-4">
-              <div className="font-mono text-[10px] uppercase text-neutral-500 flex items-center gap-1">
-                <Activity className="w-3 h-3 text-info-500" /> Est. Response Cost
+              <div className="text-xs font-semibold uppercase text-[#766A68] flex items-center gap-1">
+                <Activity className="w-3.5 h-3.5 text-[#C87555]" /> Est. Response Cost
               </div>
-              <div className="font-display text-2xl font-bold mt-1">
+              <div className="font-display text-2xl font-bold text-[#542B35] mt-1 tabular-nums">
                 ${Math.round(selectedResults.total_cost ?? 0).toLocaleString()}
               </div>
             </div>
@@ -219,7 +219,7 @@ export default function Simulator() {
                 data={snapshots}
                 xKey="day"
                 series={[
-                  { key: 'stock', name: 'Network Total Stock', color: '#0a5c4a' },
+                  { key: 'stock', name: 'Network Total Stock', color: '#C87555' },
                 ]}
                 height={250}
               />

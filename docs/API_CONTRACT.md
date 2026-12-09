@@ -5,10 +5,11 @@
 - Production: `https://api.medichain.ai/api/v1`
 
 ## Authentication
-- **Type**: Bearer Token (JWT)
-- **Header**: `Authorization: Bearer <access_token>`
-- **Refresh**: POST `/auth/refresh` with refresh token in httpOnly cookie
-- **Token Expiry**: Access 8 hours, Refresh 30 days
+- **Identity Provider**: **Supabase Auth** (`@supabase/supabase-js` on client)
+- **Type**: Bearer Token (Supabase Access JWT)
+- **Header**: `Authorization: Bearer <supabase_access_token>`
+- **Session Refresh & Logout**: Handled directly by Supabase Auth client (`supabase.auth.refreshSession()` / `supabase.auth.signOut()`). FastAPI does NOT mint tokens or set custom refresh cookies.
+- **Authorization Source of Truth**: FastAPI cryptographically verifies the Supabase JWT (`JWKS` / `SUPABASE_JWT_SECRET`) and queries PostgreSQL `public.users` (`role`, `hospital_id`, `is_active`). Never trusts frontend role headers or `user_metadata`.
 
 ## Standard Headers
 ```
@@ -88,54 +89,13 @@ X-Request-ID: <uuid>  (optional, for tracing)
 
 ## API Endpoints
 
-### Authentication
+### Authentication & User Management
 
-#### POST /auth/login
-**Login and get tokens**
-```json
-// Request
-{ "email": "user@hospital.com", "password": "securepassword" }
-
-// Response 200
-{
-  "data": {
-    "access_token": "eyJ...",
-    "token_type": "bearer",
-    "expires_in": 28800,
-    "user": {
-      "id": "uuid",
-      "email": "user@hospital.com",
-      "full_name": "Dr. John Smith",
-      "role": "HOSPITAL_MANAGER",
-      "hospital_id": "uuid",
-      "hospital_name": "City General Hospital"
-    }
-  }
-}
-```
-
-#### POST /auth/refresh
-**Refresh access token** (refresh token in httpOnly cookie)
-```json
-// Response 200
-{
-  "data": {
-    "access_token": "eyJ...",
-    "token_type": "bearer",
-    "expires_in": 28800
-  }
-}
-```
-
-#### POST /auth/logout
-**Logout (revoke refresh token)**
-```json
-// Response 200
-{ "data": { "message": "Logged out successfully" } }
-```
+> **Supabase Auth Handles Sign-In / Refresh / Sign-Out**:
+> The frontend calls `supabase.auth.signInWithPassword(...)`, `supabase.auth.refreshSession()`, and `supabase.auth.signOut()` directly against Supabase Auth (`VITE_SUPABASE_URL`), then attaches `Authorization: Bearer <supabase_access_token>` to all FastAPI requests.
 
 #### GET /auth/me
-**Get current user profile**
+**Get verified current user profile & authoritative permissions**
 ```json
 // Response 200
 {
@@ -147,9 +107,44 @@ X-Request-ID: <uuid>  (optional, for tracing)
     "hospital_id": "uuid",
     "hospital_name": "City General Hospital",
     "permissions": ["inventory:read", "inventory:write", "transfers:create"],
+    "is_active": true,
     "created_at": "2026-01-15T10:00:00Z"
   }
 }
+```
+
+#### POST /users
+**Provision a new hospital or network user** (`SUPER_ADMIN` or `NETWORK_ADMIN` only; creates user via Supabase Admin API + inserts `public.users`)
+```json
+// Request
+{
+  "email": "pharmacist@citygeneral.com",
+  "full_name": "Dr. Jane Doe",
+  "role": "PHARMACY_STAFF",
+  "hospital_id": "uuid"
+}
+
+// Response 201
+{
+  "data": {
+    "id": "uuid",
+    "email": "pharmacist@citygeneral.com",
+    "full_name": "Dr. Jane Doe",
+    "role": "PHARMACY_STAFF",
+    "hospital_id": "uuid",
+    "is_active": true
+  }
+}
+```
+
+#### PATCH /users/{id}
+**Update user role, hospital assignment, or active status** (`SUPER_ADMIN` required to assign/modify admin roles; writes `audit_logs`)
+```json
+// Request
+{ "role": "HOSPITAL_MANAGER", "is_active": true }
+
+// Response 200
+{ "data": { "id": "uuid", "role": "HOSPITAL_MANAGER", "is_active": true } }
 ```
 
 ---
@@ -1379,13 +1374,13 @@ X-Request-ID: <uuid>  (optional, for tracing)
 **Transfer efficiency report**
 
 #### POST /analytics/export
-**Export report as CSV/Excel**
+**Export report as CSV/Excel (stored in private Supabase Storage `report-exports` bucket; returns short-lived signed URL)**
 ```json
 // Request
 { "report_type": "stockout_risk", "format": "csv", "filters": { "hospital_id": "uuid" } }
 
 // Response 200
-{ "data": { "download_url": "/api/v1/analytics/download/uuid", "expires_at": "2026-12-07T11:30:00Z" } }
+{ "data": { "download_url": "https://<SUPABASE_PROJECT_REF>.supabase.co/storage/v1/object/sign/report-exports/...", "expires_at": "2026-12-07T11:30:00Z" } }
 ```
 
 ---
@@ -1393,7 +1388,7 @@ X-Request-ID: <uuid>  (optional, for tracing)
 ### Imports/Exports
 
 #### POST /imports/inventory
-**Import inventory from CSV**
+**Import inventory from CSV (archived in private Supabase Storage `csv-imports` bucket, validated & committed transactionally by FastAPI)**
 ```json
 // Multipart form: file=@inventory.csv
 // CSV columns: hospital_name, medicine_generic_name, strength, form, batch_number, quantity, expiry_date, unit_cost
@@ -1472,23 +1467,21 @@ X-Request-ID: <uuid>  (optional, for tracing)
 
 ---
 
-## WebSocket Endpoints
+## Selective Realtime Updates (Supabase Realtime)
 
-### WS /ws
-**Real-time updates**
+> Custom FastAPI WebSocket endpoints (`/ws`) are retired. Selective real-time updates use **Supabase Realtime Postgres Changes** over RLS-enforced tables so hospital tenants only receive authorized events.
+
+### Subscribed Tables
+1. **`public.alerts`** (`INSERT`, `UPDATE`): Triggers live alert notifications for the user's `hospital_id` (or all hospitals for `NETWORK_ADMIN` / `SUPER_ADMIN`).
+2. **`public.transfers`** (`INSERT`, `UPDATE`): Pushes workflow status updates (`PENDING_APPROVAL`, `APPROVED`, `DISPATCHED`, `RECEIVED`) to involved donor/recipient hospitals and admins.
+
 ```javascript
-// Connect with token: ws://localhost:8000/ws?token=<access_token>
-
-// Messages received:
-{ "type": "inventory.updated", "payload": { "hospital_id": "uuid", "medicine_id": "uuid", "available_quantity": 450 } }
-{ "type": "transfer.status_changed", "payload": { "transfer_id": "uuid", "status": "DISPATCHED", "timestamp": "2026-12-07T11:00:00Z" } }
-{ "type": "forecast.generated", "payload": { "hospital_id": "uuid", "medicine_id": "uuid", "risk_score": 85 } }
-{ "type": "alert.created", "payload": { "alert_id": "uuid", "severity": "CRITICAL", "title": "..." } }
-
-// Send ping to keep alive:
-{ "type": "ping" }
-// Receive:
-{ "type": "pong" }
+// Authenticated frontend subscription via @supabase/supabase-js
+const channel = supabase
+  .channel('medichain-live')
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'alerts' }, handleAlertChange)
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'transfers' }, handleTransferChange)
+  .subscribe();
 ```
 
 ---

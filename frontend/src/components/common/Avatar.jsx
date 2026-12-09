@@ -1,32 +1,27 @@
+import React from 'react'
 import { clsx } from 'clsx'
 
 const SIZE_CLASSES = {
   xs: 'w-6 h-6 text-xs',
-  sm: 'w-8 h-8 text-sm',
-  md: 'w-10 h-10 text-base',
-  lg: 'w-12 h-12 text-lg',
+  sm: 'w-8 h-8 text-xs',
+  md: 'w-10 h-10 text-sm',
+  lg: 'w-12 h-12 text-base',
   xl: 'w-16 h-16 text-xl',
 }
 
 const SHAPE_CLASSES = {
   circle: 'rounded-full',
-  square: 'rounded-lg',
+  square: 'rounded-xl',
 }
 
 const FALLBACK_BG_CLASSES = [
-  'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400',
-  'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400',
-  'bg-warning-100 text-warning-700 dark:bg-warning-900/30 dark:text-warning-400',
-  'bg-info-100 text-info-700 dark:bg-info-900/30 dark:text-info-400',
-  'bg-danger-100 text-danger-700 dark:bg-danger-900/30 dark:text-danger-400',
-  'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
-  'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400',
-  'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400',
+  'bg-[#542B35] text-white',
+  'bg-[#C87555] text-white',
+  'bg-[#F0E5D8] text-[#542B35]',
+  'bg-[#D6A34D] text-[#221A1D]',
+  'bg-[#42373A] text-white',
 ]
 
-/**
- * Generate a consistent color index from a string
- */
 function getColorIndex(str) {
   let hash = 0
   for (let i = 0; i < str.length; i++) {
@@ -35,9 +30,6 @@ function getColorIndex(str) {
   return Math.abs(hash) % FALLBACK_BG_CLASSES.length
 }
 
-/**
- * Get initials from a name
- */
 function getInitials(name) {
   if (!name) return '?'
   const parts = name.trim().split(/\s+/)
@@ -47,26 +39,21 @@ function getInitials(name) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
 }
 
-/**
- * Avatar component for user/profile images
- * Supports image, fallback initials, status indicators, and various sizes
- */
 export function Avatar({
   src,
   alt,
   fallback,
   size = 'md',
   shape = 'circle',
-  status, // 'online' | 'offline' | 'busy' | 'away'
+  status,
   statusPosition = 'bottom-right',
   className = '',
   ...props
 }) {
-  const sizeClass = SIZE_CLASSES[size]
-  const shapeClass = SHAPE_CLASSES[shape]
+  const sizeClass = SIZE_CLASSES[size] || SIZE_CLASSES.md
+  const shapeClass = SHAPE_CLASSES[shape] || SHAPE_CLASSES.circle
   const hasImage = src && src.trim() !== ''
 
-  // Generate fallback if not provided
   const fallbackText = fallback || (alt ? getInitials(alt) : '?')
   const fallbackBgClass = alt ? FALLBACK_BG_CLASSES[getColorIndex(alt)] : FALLBACK_BG_CLASSES[0]
 
@@ -78,10 +65,10 @@ export function Avatar({
   }
 
   const statusColorClasses = {
-    online: 'bg-success-500',
-    offline: 'bg-neutral-400',
-    busy: 'bg-danger-500',
-    away: 'bg-warning-500',
+    online: 'bg-[#542B35]',
+    offline: 'bg-[#9A8E88]',
+    busy: 'bg-[#A93838]',
+    away: 'bg-[#D6A34D]',
   }
 
   const statusSizeClasses = {
@@ -93,19 +80,13 @@ export function Avatar({
   }
 
   return (
-    <div
-      className={clsx(
-        'relative inline-flex shrink-0',
-        className
-      )}
-      {...props}
-    >
+    <div className={clsx('relative inline-flex shrink-0', className)} {...props}>
       <div
         className={clsx(
-          'overflow-hidden bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center',
+          'overflow-hidden flex items-center justify-center ring-2 ring-white',
+          !hasImage && fallbackBgClass,
           sizeClass,
-          shapeClass,
-          'ring-2 ring-white dark:ring-neutral-900'
+          shapeClass
         )}
         role="img"
         aria-label={alt || fallbackText}
@@ -118,21 +99,14 @@ export function Avatar({
             loading="lazy"
           />
         ) : (
-          <span
-            className={clsx(
-              'font-medium select-none',
-              fallbackBgClass
-            )}
-          >
-            {fallbackText}
-          </span>
+          <span className="font-semibold select-none">{fallbackText}</span>
         )}
       </div>
 
       {status && (
         <span
           className={clsx(
-            'absolute border-2 border-white dark:border-neutral-900 rounded-full',
+            'absolute border-2 border-white rounded-full',
             statusPositionClasses[statusPosition],
             statusColorClasses[status] || statusColorClasses.offline,
             statusSizeClasses[size] || statusSizeClasses.md
@@ -144,9 +118,6 @@ export function Avatar({
   )
 }
 
-/**
- * AvatarGroup - displays multiple avatars with overlap
- */
 export function AvatarGroup({
   children,
   max = 5,
@@ -168,8 +139,8 @@ export function AvatarGroup({
       {remainingCount > 0 && (
         <div
           className={clsx(
-            'flex items-center justify-center border-2 border-white dark:border-neutral-900',
-            'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400',
+            'flex items-center justify-center border-2 border-white',
+            'bg-[#F0E5D8] text-[#542B35]',
             'font-medium select-none',
             SIZE_CLASSES[size],
             SHAPE_CLASSES.circle

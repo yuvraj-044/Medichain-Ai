@@ -45,7 +45,7 @@ export function useTransferProposals(params = {}) {
 
   const create = useCallback(async (data) => createMutation.create(data), [createMutation])
   const approve = useCallback(async (id, notes = null) => actionMutation.post({ notes }, { url: `/transfers/${id}/approve` }), [actionMutation])
-  const reject = useCallback(async (id, reason) => actionMutation.post({ reason }, { url: `/transfers/${id}/reject` }), [actionMutation])
+  const reject = useCallback(async (id, rejection_reason) => actionMutation.post({ rejection_reason }, { url: `/transfers/${id}/reject` }), [actionMutation])
   const dispatch = useCallback(async (id, data = {}) => actionMutation.post(data, { url: `/transfers/${id}/dispatch` }), [actionMutation])
   const receive = useCallback(async (id, data) => actionMutation.post(data, { url: `/transfers/${id}/receive` }), [actionMutation])
   const cancel = useCallback(async (id, reason = 'Cancelled') => actionMutation.post({ reason }, { url: `/transfers/${id}/cancel` }), [actionMutation])

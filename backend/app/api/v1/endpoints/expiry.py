@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Query, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import (
-    get_db, get_current_user, require_role
+    get_db, get_current_user, require_role, enforce_hospital_access,
 )
 from app.schemas.common import PaginationParams, PaginatedResponse, PaginationMeta
 from app.models.user import User, UserRole
@@ -77,18 +77,7 @@ async def get_hospital_expiry_analysis(
     - Hospital managers can only view their own hospital
     - Network admins can view any hospital
     """
-    # Check permissions
-    if current_user.role == UserRole.HOSPITAL_MANAGER:
-        if current_user.hospital_id != hospital_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Hospital managers can only view their own hospital's expiry analysis"
-            )
-    elif current_user.role not in [UserRole.NETWORK_ADMIN, UserRole.SUPER_ADMIN]:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Insufficient permissions"
-        )
+    enforce_hospital_access(current_user, hospital_id)
 
     analysis = await service.analyze_hospital_expiry(
         hospital_id=hospital_id,
@@ -403,20 +392,7 @@ async def get_expiring_batches(
     - Hospital managers see only their hospital
     - Network admins see all
     """
-    # Apply hospital filter based on role
-    if current_user.role == UserRole.HOSPITAL_MANAGER:
-        if hospital_id and hospital_id != current_user.hospital_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Cannot view other hospital's batches"
-            )
-        if not hospital_id:
-            hospital_id = current_user.hospital_id
-    elif current_user.role not in [UserRole.NETWORK_ADMIN, UserRole.SUPER_ADMIN]:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Insufficient permissions"
-        )
+    hospital_id = enforce_hospital_access(current_user, hospital_id)
 
     batches = await service.get_expiring_batches(
         hospital_id=hospital_id,
@@ -498,20 +474,7 @@ async def get_expired_batches(
     - Hospital managers see only their hospital
     - Network admins see all
     """
-    # Apply hospital filter based on role
-    if current_user.role == UserRole.HOSPITAL_MANAGER:
-        if hospital_id and hospital_id != current_user.hospital_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Cannot view other hospital's batches"
-            )
-        if not hospital_id:
-            hospital_id = current_user.hospital_id
-    elif current_user.role not in [UserRole.NETWORK_ADMIN, UserRole.SUPER_ADMIN]:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Insufficient permissions"
-        )
+    hospital_id = enforce_hospital_access(current_user, hospital_id)
 
     batches = await service.get_expired_batches(
         hospital_id=hospital_id,

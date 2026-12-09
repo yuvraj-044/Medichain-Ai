@@ -92,37 +92,42 @@ def create_app() -> FastAPI:
     # Exception handlers
     @app.exception_handler(AppException)
     async def app_exception_handler(request: Request, exc: AppException):
+        detail = getattr(exc, "detail", None) or getattr(exc, "message", str(exc))
         return JSONResponse(
             status_code=exc.status_code,
-            content={"detail": exc.detail, "error_code": exc.error_code},
+            content={"detail": detail, "error_code": exc.error_code},
         )
 
     @app.exception_handler(ValidationException)
     async def validation_exception_handler(request: Request, exc: ValidationException):
+        detail = getattr(exc, "detail", None) or getattr(exc, "message", str(exc))
         return JSONResponse(
             status_code=exc.status_code,
-            content={"detail": exc.detail, "error_code": exc.error_code, "errors": exc.errors},
+            content={"detail": detail, "error_code": exc.error_code, "errors": getattr(exc, "errors", {})},
         )
 
     @app.exception_handler(NotFoundException)
     async def not_found_exception_handler(request: Request, exc: NotFoundException):
+        detail = getattr(exc, "detail", None) or getattr(exc, "message", str(exc))
         return JSONResponse(
             status_code=exc.status_code,
-            content={"detail": exc.detail, "error_code": exc.error_code},
+            content={"detail": detail, "error_code": exc.error_code},
         )
 
     @app.exception_handler(ConflictException)
     async def conflict_exception_handler(request: Request, exc: ConflictException):
+        detail = getattr(exc, "detail", None) or getattr(exc, "message", str(exc))
         return JSONResponse(
             status_code=exc.status_code,
-            content={"detail": exc.detail, "error_code": exc.error_code},
+            content={"detail": detail, "error_code": exc.error_code},
         )
 
     @app.exception_handler(AuthorizationException)
     async def authorization_exception_handler(request: Request, exc: AuthorizationException):
+        detail = getattr(exc, "detail", None) or getattr(exc, "message", str(exc))
         return JSONResponse(
             status_code=exc.status_code,
-            content={"detail": exc.detail, "error_code": exc.error_code},
+            content={"detail": detail, "error_code": exc.error_code},
         )
 
     @app.exception_handler(Exception)

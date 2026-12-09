@@ -233,7 +233,7 @@ export function BatchSelector({
           {/* Dropdown */}
           {isOpen && createPortal(
             <div
-              className="fixed z-50 mt-1 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-600 rounded-xl shadow-xl w-full max-w-3xl max-h-[600px] flex flex-col"
+              className="fixed z-50 mt-1 bg-white border border-[#E4D9CB] rounded-2xl shadow-xl w-full max-w-3xl max-h-[600px] flex flex-col overflow-hidden"
               style={{
                 width: '100%',
                 maxWidth: '720px',

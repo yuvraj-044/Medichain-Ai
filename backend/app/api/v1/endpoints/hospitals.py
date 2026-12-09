@@ -6,7 +6,7 @@ from sqlalchemy.orm import selectinload
 from uuid import UUID
 
 from app.core.database import get_db
-from app.core.security import get_current_user, require_permission
+from app.core.security import get_current_user, require_permission, enforce_hospital_access
 from app.models.user import User
 from app.models.hospital import Hospital
 from app.schemas.hospital import (
@@ -134,6 +134,7 @@ async def get_hospital(
     current_user: User = Depends(require_permission("hospitals:read")),
     db: AsyncSession = Depends(get_db),
 ):
+    enforce_hospital_access(current_user, hospital_id)
     result = await db.execute(
         select(Hospital).options(selectinload(Hospital.users)).where(Hospital.id == hospital_id)
     )
@@ -236,6 +237,7 @@ async def get_hospital_stats(
     current_user: User = Depends(require_permission("hospitals:read")),
     db: AsyncSession = Depends(get_db),
 ):
+    enforce_hospital_access(current_user, hospital_id)
     from datetime import date, timedelta
     from app.models.inventory import InventoryBatch, Consumption
     from app.models.alert import Alert, AlertStatus

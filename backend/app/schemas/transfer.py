@@ -107,13 +107,13 @@ class TransferRejectRequest(BaseModel):
 
 
 class TransferDispatchRequest(BaseModel):
-    dispatched_items: List[Dict[str, Any]]  # [{"item_id": UUID, "batch_id": UUID, "dispatched_quantity": int}]
+    dispatched_items: List[Dict[str, Any]] = []  # [{"item_id": UUID, "batch_id": UUID, "dispatched_quantity": int}]
     transport_hours: Optional[float] = Field(default=None, gt=0)
     notes: Optional[str] = None
 
 
 class TransferReceiveRequest(BaseModel):
-    received_items: List[Dict[str, Any]]  # [{"item_id": UUID, "batch_id": UUID, "received_quantity": int, "condition": "GOOD"}]
+    received_items: List[Dict[str, Any]] = []  # [{"item_id": UUID, "batch_id": UUID, "received_quantity": int, "condition": "GOOD"}]
     notes: Optional[str] = None
 
 

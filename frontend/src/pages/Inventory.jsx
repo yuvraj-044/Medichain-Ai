@@ -1,13 +1,22 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
-  Package,
   Search,
   RefreshCw,
   Plus,
   Activity,
   SlidersHorizontal,
+  Download,
+  Upload,
+  History,
+  AlertTriangle,
 } from 'lucide-react'
-import { useInventoryBatches, useInventorySummary, useRecordConsumption } from '../hooks'
+import { useAuth } from '../contexts/AuthContext'
+import {
+  useInventoryBatches,
+  useInventorySummary,
+  useRecordConsumption,
+  useStockMovements,
+} from '../hooks'
 import { hospitalService, medicineService, inventoryService } from '../services'
 import {
   Button,
@@ -21,7 +30,13 @@ import {
 } from '../components/common'
 import toast from 'react-hot-toast'
 
+const WRITE_ROLES = ['SUPER_ADMIN', 'NETWORK_ADMIN', 'HOSPITAL_MANAGER', 'PHARMACY_STAFF']
+
 export default function Inventory() {
+  const { user } = useAuth()
+  const canWrite = WRITE_ROLES.includes(user?.role)
+
+  const [activeTab, setActiveTab] = useState('batches')
   const [filters, setFilters] = useState({
     hospital_id: '',
     medicine_id: '',
@@ -29,10 +44,15 @@ export default function Inventory() {
   })
   const [hospitals, setHospitals] = useState([])
   const [medicines, setMedicines] = useState([])
+  const [lowStockItems, setLowStockItems] = useState([])
   const [showConsumeModal, setShowConsumeModal] = useState(false)
   const [showBatchModal, setShowBatchModal] = useState(false)
   const [showAdjustModal, setShowAdjustModal] = useState(false)
+  const [showImportModal, setShowImportModal] = useState(false)
   const [selectedBatch, setSelectedBatch] = useState(null)
+  const [importResult, setImportResult] = useState(null)
+  const [importing, setImporting] = useState(false)
+  const fileInputRef = useRef(null)
 
   const [consumeForm, setConsumeForm] = useState({
     hospital_id: '',
@@ -69,8 +89,28 @@ export default function Inventory() {
     setPageSize,
   } = useInventoryBatches({ page_size: 20 })
 
+  const {
+    movements = [],
+    loading: movementsLoading,
+    refresh: refreshMovements,
+  } = useStockMovements({ page_size: 30 })
+
   const { summary, refresh: refreshSummary } = useInventorySummary()
   const { consume, loading: consuming } = useRecordConsumption()
+
+  const fetchLowStock = async (hospId = filters.hospital_id) => {
+    try {
+      const res = await inventoryService.getNetworkInventory({
+        hospital_id: hospId || undefined,
+        low_stock: true,
+        size: 50,
+      })
+      const rows = Array.isArray(res) ? res : res?.data || []
+      setLowStockItems(rows)
+    } catch {
+      setLowStockItems([])
+    }
+  }
 
   useEffect(() => {
     Promise.all([
@@ -82,9 +122,10 @@ export default function Inventory() {
         const mList = Array.isArray(mRes) ? mRes : mRes?.data || []
         setHospitals(hList)
         setMedicines(mList)
-        if (hList[0]) {
-          setConsumeForm((f) => ({ ...f, hospital_id: hList[0].id }))
-          setBatchForm((f) => ({ ...f, hospital_id: hList[0].id }))
+        const defaultHosp = user?.hospital_id || hList[0]?.id || ''
+        if (defaultHosp) {
+          setConsumeForm((f) => ({ ...f, hospital_id: defaultHosp }))
+          setBatchForm((f) => ({ ...f, hospital_id: defaultHosp }))
         }
         if (mList[0]) {
           setConsumeForm((f) => ({ ...f, medicine_id: mList[0].id }))
@@ -92,12 +133,18 @@ export default function Inventory() {
         }
       })
       .catch(() => {})
-  }, [])
+    fetchLowStock()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.hospital_id])
 
   const applyFilter = (key, value) => {
     const next = { ...filters, [key]: value }
     setFilters(next)
     refresh(next)
+    if (key === 'hospital_id') {
+      refreshMovements({ hospital_id: value || undefined })
+      fetchLowStock(value)
+    }
   }
 
   const handleRecordConsumption = async (e) => {
@@ -110,12 +157,14 @@ export default function Inventory() {
         department: consumeForm.department,
         consumption_date: consumeForm.consumption_date,
       })
-      toast.success('Dispensing consumption recorded (FEFO deducted)')
+      toast.success('Dispensing recorded and earliest-expiry stock updated')
       setShowConsumeModal(false)
       refresh()
       refreshSummary()
+      refreshMovements()
+      fetchLowStock()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to record consumption')
+      toast.error(err.response?.data?.detail || 'Failed to record medicine usage')
     }
   }
 
@@ -132,12 +181,14 @@ export default function Inventory() {
         unit_cost: parseFloat(batchForm.unit_cost),
         storage_location: batchForm.storage_location,
       })
-      toast.success('New inventory batch registered')
+      toast.success('New medicine batch added to inventory')
       setShowBatchModal(false)
+      setBatchForm((f) => ({ ...f, batch_number: '' }))
       refresh()
       refreshSummary()
+      refreshMovements()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to create batch')
+      toast.error(err.response?.data?.detail || 'Failed to add batch')
     }
   }
 
@@ -146,20 +197,61 @@ export default function Inventory() {
     if (!selectedBatch) return
     try {
       const qty = parseInt(adjustForm.quantity, 10)
-      const signedQty = adjustForm.movement_type === 'ADJUSTMENT_OUT' ? -Math.abs(qty) : Math.abs(qty)
       await adjust({
         hospital_id: selectedBatch.hospital_id,
         medicine_id: selectedBatch.medicine_id,
         batch_id: selectedBatch.id,
-        quantity: signedQty,
+        quantity: qty,
         movement_type: adjustForm.movement_type,
         reason: adjustForm.reason,
       })
-      toast.success('Batch stock adjusted')
+      toast.success('Batch stock level updated')
       setShowAdjustModal(false)
       refreshSummary()
+      refreshMovements()
+      fetchLowStock()
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Adjustment failed')
+      toast.error(err.response?.data?.detail || 'Stock adjustment failed')
+    }
+  }
+
+  const handleExportCsv = async () => {
+    try {
+      const blob = await inventoryService.exportCsv({
+        hospital_id: filters.hospital_id || undefined,
+      })
+      const url = window.URL.createObjectURL(new Blob([blob]))
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', `medichain_inventory_${new Date().toISOString().slice(0, 10)}.csv`)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      toast.success('Inventory exported to CSV')
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Export failed')
+    }
+  }
+
+  const handleImportCsv = async (e) => {
+    e.preventDefault()
+    const file = fileInputRef.current?.files?.[0]
+    if (!file) {
+      toast.error('Please choose a CSV file first')
+      return
+    }
+    setImporting(true)
+    try {
+      const res = await inventoryService.importCsv(file)
+      setImportResult(res)
+      toast.success(`Imported ${res.imported} batches (${res.failed} skipped)`)
+      refresh()
+      refreshSummary()
+      refreshMovements()
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'CSV import failed')
+    } finally {
+      setImporting(false)
     }
   }
 
@@ -178,18 +270,21 @@ export default function Inventory() {
     },
     {
       key: 'hospital_name',
-      header: 'Facility',
+      header: 'Hospital',
       sortable: true,
-      render: (v) => <span className="text-xs text-neutral-600 dark:text-neutral-400">{v}</span>,
+      render: (v) => <span className="text-xs text-neutral-600">{v}</span>,
     },
     {
       key: 'available_quantity',
-      header: 'Available / On-Hand',
+      header: 'Available / Total (Reserved)',
       align: 'right',
       render: (v, row) => (
-        <span className="font-mono tabular-nums">
-          <strong className="text-neutral-900 dark:text-neutral-100">{(v ?? 0).toLocaleString()}</strong>
-          <span className="text-neutral-400"> / {(row.quantity_on_hand ?? 0).toLocaleString()}</span>
+        <span className="font-mono tabular-nums text-xs">
+          <strong className="text-neutral-900 text-sm">{(v ?? 0).toLocaleString()}</strong>
+          <span className="text-neutral-500"> / {(row.quantity_on_hand ?? 0).toLocaleString()}</span>
+          {(row.quantity_reserved ?? 0) > 0 && (
+            <span className="text-[#946A25] ml-1">({row.quantity_reserved} res)</span>
+          )}
         </span>
       ),
     },
@@ -219,25 +314,27 @@ export default function Inventory() {
       align: 'right',
       render: (v) => <span className="font-mono text-xs">${Number(v || 0).toFixed(2)}</span>,
     },
-    {
-      key: 'actions',
-      header: '',
-      align: 'right',
-      render: (_, row) => (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={(e) => {
-            e.stopPropagation()
-            setSelectedBatch(row)
-            setShowAdjustModal(true)
-          }}
-          leftIcon={<SlidersHorizontal className="w-3 h-3" />}
-        >
-          Adjust
-        </Button>
-      ),
-    },
+    ...(canWrite
+      ? [{
+          key: 'actions',
+          header: '',
+          align: 'right',
+          render: (_, row) => (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation()
+                setSelectedBatch(row)
+                setShowAdjustModal(true)
+              }}
+              leftIcon={<SlidersHorizontal className="w-3 h-3" />}
+            >
+              Adjust
+            </Button>
+          ),
+        }]
+      : []),
   ]
 
   if (loading && batches.length === 0) {
@@ -248,25 +345,57 @@ export default function Inventory() {
     <div className="space-y-6">
       <div className="card p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <div className="font-mono text-[11px] uppercase tracking-widest text-primary-500 dark:text-success-400">
-            FEFO Batch Ledger
+          <div className="font-mono text-[11px] uppercase tracking-widest text-primary-500">
+            Hospital Stock &amp; Batches
           </div>
-          <h1 className="font-display text-2xl font-bold mt-1">Batch Inventory</h1>
+          <h1 className="font-display text-2xl font-bold mt-1">Medicine Inventory</h1>
           <p className="text-sm text-neutral-500 mt-0.5">
-            {(summary?.total_batches ?? 0).toLocaleString()} batches · {(summary?.total_available ?? 0).toLocaleString()} available units · ${Math.round(summary?.total_value ?? 0).toLocaleString()} valuation
+            {(summary?.total_batches ?? 0).toLocaleString()} batches · {(summary?.total_available ?? 0).toLocaleString()} usable units · ${Math.round(summary?.total_value ?? 0).toLocaleString()} valuation
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => { refresh(); refreshSummary() }} leftIcon={<RefreshCw className="w-3.5 h-3.5" />}>
+          <Button variant="outline" size="sm" onClick={() => { refresh(); refreshSummary(); refreshMovements(); fetchLowStock() }} leftIcon={<RefreshCw className="w-3.5 h-3.5" />}>
             Sync
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => setShowConsumeModal(true)} leftIcon={<Activity className="w-3.5 h-3.5" />}>
-            Record Dispensing
+          <Button variant="outline" size="sm" onClick={handleExportCsv} leftIcon={<Download className="w-3.5 h-3.5" />}>
+            Export CSV
           </Button>
-          <Button size="sm" onClick={() => setShowBatchModal(true)} leftIcon={<Plus className="w-3.5 h-3.5" />}>
-            Receive Batch
-          </Button>
+          {canWrite && (
+            <>
+              <Button variant="outline" size="sm" onClick={() => { setImportResult(null); setShowImportModal(true) }} leftIcon={<Upload className="w-3.5 h-3.5" />}>
+                Import CSV
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setShowConsumeModal(true)} leftIcon={<Activity className="w-3.5 h-3.5" />}>
+                Record Usage
+              </Button>
+              <Button size="sm" onClick={() => setShowBatchModal(true)} leftIcon={<Plus className="w-3.5 h-3.5" />}>
+                Add Batch
+              </Button>
+            </>
+          )}
         </div>
+      </div>
+
+      {/* Sub-navigation Tabs */}
+      <div className="flex items-center gap-2 border-b border-neutral-200">
+        {[
+          { id: 'batches', label: `Current Stock Batches (${batches.length})` },
+          { id: 'movements', label: `Stock Movement History (${movements.length})`, icon: History },
+          { id: 'low_stock', label: `Low Stock Watch (${lowStockItems.length})`, icon: AlertTriangle },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              activeTab === tab.id
+                ? 'border-[#542B35] text-[#542B35] font-semibold'
+                : 'border-transparent text-neutral-500 hover:text-neutral-900'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {/* Filters */}
@@ -281,7 +410,7 @@ export default function Inventory() {
           value={filters.hospital_id}
           onChange={(e) => applyFilter('hospital_id', e.target.value)}
           options={[
-            { value: '', label: 'All Hospitals' },
+            { value: '', label: 'All Authorized Hospitals' },
             ...hospitals.map((h) => ({ value: h.id, label: h.name })),
           ]}
         />
@@ -295,25 +424,106 @@ export default function Inventory() {
         />
       </div>
 
-      <div className="card overflow-hidden">
-        {batches.length > 0 ? (
-          <DataTable
-            columns={columns}
-            data={batches}
-            loading={loading}
-            pagination={pagination}
-            onPageChange={setPage}
-            onPageSizeChange={setPageSize}
-          />
-        ) : (
-          <div className="p-8">
-            <EmptyState iconType="data" title="No batches found" description="Try clearing filters or receive a new batch." />
-          </div>
-        )}
-      </div>
+      {activeTab === 'batches' && (
+        <div className="card overflow-hidden">
+          {batches.length > 0 ? (
+            <DataTable
+              columns={columns}
+              data={batches}
+              loading={loading}
+              pagination={pagination}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
+          ) : (
+            <div className="p-8">
+              <EmptyState iconType="data" title="No batches found" description="Try clearing filters or add a new medicine batch." />
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'movements' && (
+        <div className="card overflow-hidden">
+          {movementsLoading && movements.length === 0 ? (
+            <div className="p-6 text-sm text-neutral-500">Loading movement ledger...</div>
+          ) : movements.length > 0 ? (
+            <div className="table-container">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>Medicine &amp; Batch</th>
+                    <th>Hospital</th>
+                    <th>Type</th>
+                    <th className="text-right">Qty</th>
+                    <th>Reason / Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {movements.map((m) => (
+                    <tr key={m.id}>
+                      <td className="font-mono text-xs text-neutral-500">
+                        {m.created_at ? new Date(m.created_at).toLocaleString() : '—'}
+                      </td>
+                      <td>
+                        <div className="font-medium">{m.medicine_name}</div>
+                        <div className="font-mono text-[11px] text-neutral-500">{m.batch_number}</div>
+                      </td>
+                      <td className="text-xs">{m.hospital_name}</td>
+                      <td><Badge variant="primary">{m.movement_type}</Badge></td>
+                      <td className="text-right font-mono font-semibold">{m.quantity}</td>
+                      <td className="text-xs text-neutral-600">{m.reason || m.notes || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="p-8">
+              <EmptyState iconType="data" title="No stock movements recorded yet" description="Adding a batch, recording usage, or adjusting stock creates an audit entry here." />
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'low_stock' && (
+        <div className="card overflow-hidden">
+          {lowStockItems.length > 0 ? (
+            <div className="table-container">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Hospital</th>
+                    <th>Medicine</th>
+                    <th className="text-right">Usable Stock</th>
+                    <th className="text-right">Reserved</th>
+                    <th className="text-right">Total On Hand</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lowStockItems.map((row, idx) => (
+                    <tr key={`${row.hospital_id}-${row.medicine_id}-${idx}`}>
+                      <td className="font-medium">{row.hospital_name}</td>
+                      <td>{row.medicine_name}</td>
+                      <td className="text-right font-mono font-bold text-[#A93838]">{row.available_quantity}</td>
+                      <td className="text-right font-mono text-neutral-500">{row.reserved_quantity}</td>
+                      <td className="text-right font-mono">{row.total_quantity}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="p-8">
+              <EmptyState iconType="data" title="No low-stock medicines" description="All visible items meet current thresholds." />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Record Consumption Modal */}
-      <Modal isOpen={showConsumeModal} onClose={() => setShowConsumeModal(false)} title="Record Daily Consumption (FEFO)">
+      <Modal isOpen={showConsumeModal} onClose={() => setShowConsumeModal(false)} title="Record Medicine Dispensing (Uses Earliest Expiry First)">
         <form onSubmit={handleRecordConsumption} className="space-y-4">
           <Select
             label="Hospital"
@@ -344,21 +554,21 @@ export default function Inventory() {
             />
           </div>
           <Input
-            label="Consumption Date"
+            label="Date"
             type="date"
             required
             value={consumeForm.consumption_date}
             onChange={(e) => setConsumeForm({ ...consumeForm, consumption_date: e.target.value })}
           />
-          <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-neutral-800">
+          <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200">
             <Button type="button" variant="outline" onClick={() => setShowConsumeModal(false)}>Cancel</Button>
-            <Button type="submit" disabled={consuming}>{consuming ? 'Recording...' : 'Record Consumption'}</Button>
+            <Button type="submit" disabled={consuming}>{consuming ? 'Saving...' : 'Save Usage'}</Button>
           </div>
         </form>
       </Modal>
 
-      {/* Receive New Batch Modal */}
-      <Modal isOpen={showBatchModal} onClose={() => setShowBatchModal(false)} title="Receive New Inventory Batch">
+      {/* Add New Batch Modal */}
+      <Modal isOpen={showBatchModal} onClose={() => setShowBatchModal(false)} title="Add New Medicine Batch">
         <form onSubmit={handleCreateBatch} className="space-y-4">
           <Select
             label="Hospital"
@@ -381,7 +591,7 @@ export default function Inventory() {
               placeholder="BATCH-2026-999"
             />
             <Input
-              label="Quantity On Hand"
+              label="Quantity"
               type="number"
               min="1"
               required
@@ -405,9 +615,9 @@ export default function Inventory() {
               onChange={(e) => setBatchForm({ ...batchForm, unit_cost: e.target.value })}
             />
           </div>
-          <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-neutral-800">
+          <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200">
             <Button type="button" variant="outline" onClick={() => setShowBatchModal(false)}>Cancel</Button>
-            <Button type="submit">Register Batch</Button>
+            <Button type="submit">Add Batch</Button>
           </div>
         </form>
       </Modal>
@@ -416,15 +626,15 @@ export default function Inventory() {
       <Modal isOpen={showAdjustModal} onClose={() => setShowAdjustModal(false)} title={`Adjust Batch ${selectedBatch?.batch_number || ''}`}>
         <form onSubmit={handleAdjustStock} className="space-y-4">
           <div className="text-xs font-mono text-neutral-500">
-            {selectedBatch?.medicine_name} · Current on-hand: {selectedBatch?.quantity_on_hand}
+            {selectedBatch?.medicine_name} · Current usable: {selectedBatch?.available_quantity} / {selectedBatch?.quantity_on_hand} on hand
           </div>
           <Select
-            label="Adjustment Direction"
+            label="Adjustment Type"
             value={adjustForm.movement_type}
             onChange={(e) => setAdjustForm({ ...adjustForm, movement_type: e.target.value })}
             options={[
-              { value: 'ADJUSTMENT_IN', label: 'Add Stock (Audit Surplus)' },
-              { value: 'ADJUSTMENT_OUT', label: 'Deduct Stock (Damage / Shrinkage)' },
+              { value: 'ADJUSTMENT_IN', label: 'Add Stock (Count Surplus / Return)' },
+              { value: 'ADJUSTMENT_OUT', label: 'Remove Stock (Damage / Correction)' },
             ]}
           />
           <Input
@@ -436,14 +646,45 @@ export default function Inventory() {
             onChange={(e) => setAdjustForm({ ...adjustForm, quantity: e.target.value })}
           />
           <Input
-            label="Audit Reason"
+            label="Reason"
             required
             value={adjustForm.reason}
             onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value })}
           />
-          <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-neutral-800">
+          <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200">
             <Button type="button" variant="outline" onClick={() => setShowAdjustModal(false)}>Cancel</Button>
-            <Button type="submit">Commit Adjustment</Button>
+            <Button type="submit">Save Adjustment</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* CSV Import Modal */}
+      <Modal isOpen={showImportModal} onClose={() => setShowImportModal(false)} title="Import Medicine Batches from CSV">
+        <form onSubmit={handleImportCsv} className="space-y-4">
+          <p className="text-xs text-neutral-600 leading-relaxed">
+            Upload a UTF-8 CSV with columns:{' '}
+            <code className="bg-[#F0E5D8] px-1.5 py-0.5 rounded">
+              hospital_name,medicine_generic_name,batch_number,quantity,expiry_date,unit_cost
+            </code>
+          </p>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            className="block w-full text-sm text-neutral-600 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#542B35] file:text-white"
+          />
+          {importResult && (
+            <div className="p-3 rounded-lg bg-[#FAF7F2] border border-[#E4D9CB] text-xs space-y-1">
+              <div><strong>Imported:</strong> {importResult.imported} rows</div>
+              <div><strong>Skipped:</strong> {importResult.failed} rows</div>
+              {importResult.errors?.slice(0, 3).map((e, i) => (
+                <div key={i} className="text-[#A93838]">Row {e.row}: {e.error}</div>
+              ))}
+            </div>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setShowImportModal(false)}>Close</Button>
+            <Button type="submit" disabled={importing}>{importing ? 'Importing...' : 'Upload & Import'}</Button>
           </div>
         </form>
       </Modal>

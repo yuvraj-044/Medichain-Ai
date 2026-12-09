@@ -48,7 +48,7 @@ class HospitalMapResponse(BaseModel):
 class TransferMapItem(BaseModel):
     """Transfer with from/to coordinates for map route arcs"""
     id: UUID
-    proposal_id: str
+    proposal_id: Optional[str] = None
     from_hospital_id: UUID
     from_hospital_name: str
     from_latitude: float

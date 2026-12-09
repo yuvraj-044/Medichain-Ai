@@ -66,49 +66,71 @@ docker-compose exec backend python scripts/seed_data.py
 # Health check: http://localhost:8000/health
 ```
 
-### Option 2: Local Development
+### Option 2: Local Development (FastAPI + Vite + SQLite or Supabase PostgreSQL)
 
 ```bash
-# Backend
+# 1. Backend Setup
 cd backend
-python -m venv venv
+python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
 cp .env.example .env
-# Edit .env with local settings
+# Edit backend/.env: set SECRET_KEY (and optional SUPABASE_URL, SUPABASE_ANON_KEY,
+# SUPABASE_SERVICE_ROLE_KEY, SUPABASE_JWT_SECRET, DATABASE_URL for Supabase Postgres)
 
-# Start PostgreSQL (or use SQLite)
-docker run -d --name medichain-postgres \
-  -e POSTGRES_USER=medichain -e POSTGRES_PASSWORD=medichain \
-  -e POSTGRES_DB=medichain_dev -p 5432:5432 postgres:16
+# 2. Initialize / Migrate & Seed Demo Accounts + 3 Clinical Scenarios
+alembic upgrade head    # for PostgreSQL / Supabase environments
+python3 scripts/seed_demo.py --reset-demo
 
-# Run migrations and seed data
-alembic upgrade head
-python scripts/seed_data.py
-
-# Start server
+# 3. Start Backend Server (port 8000)
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
-# Frontend (new terminal)
+# 4. Frontend Setup & Start (new terminal, port 5173)
 cd frontend
 npm install
 cp .env.example .env
 npm run dev
 ```
 
-## Demo Credentials
+Open **http://localhost:5173** in your browser (API docs at **http://localhost:8000/docs**).
 
-After seeding development data, use these accounts:
+### Supabase Setup (Optional Hosted PostgreSQL + Auth + RLS)
 
-| Role | Email | Password | Access |
-|------|-------|----------|--------|
-| **Super Admin** | superadmin@medichain.ai | superadmin123 | Full system access, all hospitals |
-| **Network Admin** | netadmin@medichain.ai | netadmin123 | Network-wide analytics, transfers, procurement |
-| **Hospital Manager** | manager@hospital1.medichain.ai | manager123 | Single hospital inventory, transfers, forecasts |
-| **Pharmacy Staff** | pharmacy@hospital1.medichain.ai | pharmacy123 | Inventory operations, consumption entry |
-| **Viewer** | viewer@hospital1.medichain.ai | viewer123 | Read-only dashboards and reports |
+1. Provision a Supabase project and obtain `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`, and `DATABASE_URL` (`postgresql+asyncpg://...`).
+2. Add these variables to `backend/.env` and `SUPABASE_URL` / `SUPABASE_ANON_KEY` to `frontend/.env` (**never expose `SUPABASE_SERVICE_ROLE_KEY` in `frontend/`**).
+3. Run `alembic upgrade head` and apply [`supabase/migrations/0001_rls_and_schema_sync.sql`](supabase/migrations/0001_rls_and_schema_sync.sql) in the Supabase SQL Editor.
+4. Sync demo accounts into Supabase Auth: `python3 scripts/seed_demo.py --reset-demo --sync-supabase`.
 
-**Hospitals created:** 10 hospitals across different types (General, Childrens, Specialty, Teaching, Rural, Urban, Regional, Community, Psychiatric, Rehabilitation)
+## Demo Roles & Credentials
+
+All `@medichain.ai` accounts and clinical batches below are **simulated demo records**. Passwords are read from `DEMO_PASSWORD_*` environment variables (falling back to local development defaults only when `APP_ENV != production`):
+
+| Role | Display Title | Login Email | Password Env Source | Local Dev Default | Scope & Purpose |
+|---|---|---|---|---|---|
+| `SUPER_ADMIN` | System Administrator | `superadmin@medichain.ai` | `DEMO_PASSWORD_SYSTEM_ADMIN` | `superadmin123` | Full network, hospitals, users, reports |
+| `NETWORK_ADMIN` | Network Coordinator | `networkadmin@medichain.ai` | `DEMO_PASSWORD_NETWORK_ADMIN` | `networkadmin123` | Network transfers, approvals, simulations |
+| `HOSPITAL_MANAGER` | Hospital Administrator | `hospitalmgr@medichain.ai` | `DEMO_PASSWORD_HOSPITAL_ADMIN` | `hospitalmgr123` | City General Hospital inventory, alerts & approvals |
+| `PHARMACY_STAFF` | Inventory Manager | `pharmacist@medichain.ai` | `DEMO_PASSWORD_INVENTORY_MANAGER` | `pharmacist123` | City General Hospital batches, usage & delivery receipt |
+| `PROCUREMENT_OFFICER` | Procurement Officer | `procurement@medichain.ai` | `DEMO_PASSWORD_PROCUREMENT_OFFICER` | `procurement123` | Suppliers, recommended purchases, Buy vs Transfer |
+| `VIEWER` | Clinical Viewer | `viewer@medichain.ai` | `DEMO_PASSWORD_VIEWER` | `viewer123` | Read-only dashboards & analytics |
+
+See [`docs/DEMO_ACCOUNTS.md`](docs/DEMO_ACCOUNTS.md) for safe reset commands and the 3 built-in clinical walkthrough scenarios.
+
+## Running Tests & Troubleshooting
+
+```bash
+# Backend unit, smoke & E2E integration tests (232 tests)
+cd backend && pytest -W ignore -v --tb=short
+
+# Frontend component & workflow tests + production build
+cd frontend && npx vitest run && npm run build
+```
+
+**Troubleshooting:**
+- **Frontend shows connection error**: Verify FastAPI is running on port `8000` (`curl http://localhost:8000/health`).
+- **Missing/stale demo stock**: Run `cd backend && python3 scripts/seed_demo.py --reset-demo`.
+- **`403 Forbidden` when viewing another hospital**: Hospital-bound accounts (`HOSPITAL_MANAGER`, `PHARMACY_STAFF`, `PROCUREMENT_OFFICER`, `VIEWER`) are strictly isolated to their assigned hospital (`City General Hospital`). Sign in as `superadmin@medichain.ai` for network-wide views.
+- **Additional Docs**: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md), [`docs/TESTING_GUIDE.md`](docs/TESTING_GUIDE.md), [`docs/FUNCTIONALITY_AUDIT.md`](docs/FUNCTIONALITY_AUDIT.md), [`docs/BUG_FIXES.md`](docs/BUG_FIXES.md).
 
 ## Architecture
 

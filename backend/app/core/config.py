@@ -76,8 +76,16 @@ class Settings(BaseSettings):
     SENTRY_DSN: str = ""
     DATADOG_API_KEY: str = ""
 
+    # Supabase Configuration (Optional for local dev, required for hosted Supabase Auth/RLS)
+    SUPABASE_URL: str = ""
+    SUPABASE_ANON_KEY: str = ""
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
+    SUPABASE_JWT_SECRET: str = ""
+
     # Optional AI / LLM Provider Keys (AI Assistant works deterministically without these)
-    LLM_PROVIDER: str = "auto"  # auto, openai, anthropic, gemini, rule_based
+    LLM_PROVIDER: str = "auto"  # auto, groq, openai, anthropic, gemini, rule_based
+    GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "llama-3.3-70b-versatile"
     OPENAI_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
     GEMINI_API_KEY: str = ""

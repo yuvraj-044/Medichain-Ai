@@ -3,12 +3,14 @@ Simulation API Schemas
 
 Pydantic models for simulation API requests and responses.
 """
-from typing import Dict, List, Optional, Any, Union
+from typing import Annotated, Dict, List, Optional, Any, Union
 from datetime import date, datetime
 from uuid import UUID
 from enum import Enum
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+
+RoundedInt = Annotated[int, BeforeValidator(lambda v: int(round(v)) if isinstance(v, float) else v)]
 
 
 class ScenarioType(str, Enum):
@@ -185,10 +187,11 @@ class ScenarioListResponse(BaseModel):
 
 class DailySnapshotResponse(BaseModel):
     """Daily simulation snapshot"""
+    model_config = ConfigDict(from_attributes=True)
     day: int
     date: date
-    total_network_stock: int
-    total_shortages: int
+    total_network_stock: RoundedInt
+    total_shortages: RoundedInt
     hospitals_at_risk: int
     transfers_in_transit: int
     procurement_pending: int
@@ -196,29 +199,31 @@ class DailySnapshotResponse(BaseModel):
 
 class HospitalSimulationResultResponse(BaseModel):
     """Per-hospital simulation result"""
+    model_config = ConfigDict(from_attributes=True)
     hospital_id: UUID
     hospital_name: str
-    initial_total_stock: int
-    final_total_stock: int
-    peak_shortage_units: int
+    initial_total_stock: RoundedInt
+    final_total_stock: RoundedInt
+    peak_shortage_units: RoundedInt
     days_with_shortage: int
     stockout_events: int
     transfers_received: int
     transfers_sent: int
     procurement_received: int
-    waste_from_expiry: int
+    waste_from_expiry: RoundedInt
     cost_impact: float
     medicine_details: List[Dict[str, Any]]
 
 
 class MedicineSimulationResultResponse(BaseModel):
     """Per-medicine simulation result"""
+    model_config = ConfigDict(from_attributes=True)
     medicine_id: UUID
     medicine_name: str
     hospitals_affected: int
-    total_initial_stock: int
-    total_final_stock: int
-    network_shortage_peak: int
+    total_initial_stock: RoundedInt
+    total_final_stock: RoundedInt
+    network_shortage_peak: RoundedInt
     network_days_short: int
     transfers_executed: int
     procurement_executed: int
@@ -227,9 +232,10 @@ class MedicineSimulationResultResponse(BaseModel):
 
 class TransferNetworkResultResponse(BaseModel):
     """Transfer network results"""
+    model_config = ConfigDict(from_attributes=True)
     total_proposed: int
     total_executed: int
-    total_quantity: int
+    total_quantity: RoundedInt
     avg_transport_hours: float
     completion_rate: float
     donor_utilization: Dict[str, float]
@@ -238,8 +244,9 @@ class TransferNetworkResultResponse(BaseModel):
 
 class ProcurementResultResponse(BaseModel):
     """Procurement results"""
+    model_config = ConfigDict(from_attributes=True)
     total_orders: int
-    total_quantity: int
+    total_quantity: RoundedInt
     total_cost: float
     by_supplier: Dict[str, Dict]
     by_urgency: Dict[str, int]
@@ -247,6 +254,7 @@ class ProcurementResultResponse(BaseModel):
 
 class ActionItemResponse(BaseModel):
     """Action item from simulation"""
+    model_config = ConfigDict(from_attributes=True)
     priority: str
     category: str
     description: str
@@ -257,6 +265,7 @@ class ActionItemResponse(BaseModel):
 
 class SimulationResultResponse(BaseModel):
     """Complete simulation results"""
+    model_config = ConfigDict(from_attributes=True)
     scenario_id: UUID
     scenario_name: str
     status: str

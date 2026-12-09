@@ -23,50 +23,63 @@ import {
   ChevronLeft,
   ChevronRight,
   Bell,
-  Moon,
-  Sun,
-  Monitor,
   LogOut,
   Search,
   Activity,
   Command,
   CheckCheck,
+  HelpCircle,
 } from 'lucide-react'
 import { clsx } from 'clsx'
-import { Avatar, Badge, Dropdown, DropdownItem, DropdownTrigger } from '../components/common'
+import { Avatar, Badge, Button, Dropdown, DropdownItem, DropdownTrigger, Modal } from '../components/common'
 
 const NAVIGATION_GROUPS = [
   {
-    section: 'Telemetry',
+    section: 'Workspace',
     items: [
-      { path: '/', label: 'Command Center', icon: LayoutDashboard, roles: [] },
-      { path: '/network-map', label: 'Network Map', icon: Map, roles: [] },
-      { path: '/analytics', label: 'Analytics & CSV', icon: BarChart2, roles: [] },
+      { path: '/', label: 'Overview', icon: LayoutDashboard, roles: [] },
+      { path: '/hospitals', label: 'Hospitals', icon: Building2, roles: ['SUPER_ADMIN', 'NETWORK_ADMIN', 'HOSPITAL_MANAGER', 'PHARMACY_STAFF', 'VIEWER'] },
+      { path: '/medicines', label: 'Medicines', icon: Pill, roles: [] },
+      { path: '/inventory', label: 'Medicine Inventory', icon: Package, roles: [] },
     ],
   },
   {
-    section: 'Facilities & Stock',
+    section: 'Intelligence',
     items: [
-      { path: '/hospitals', label: 'Hospitals', icon: Building2, roles: [] },
-      { path: '/medicines', label: 'Medicine Catalog', icon: Pill, roles: [] },
-      { path: '/inventory', label: 'Batch Inventory', icon: Package, roles: [] },
-    ],
-  },
-  {
-    section: 'AI Intelligence',
-    items: [
-      { path: '/forecasting', label: 'Demand Forecast', icon: TrendingUp, roles: [] },
-      { path: '/expiry', label: 'Expiry & FEFO', icon: AlertTriangle, roles: [] },
-      { path: '/redistribution', label: 'Redistribution', icon: ArrowLeftRight, roles: ['SUPER_ADMIN', 'NETWORK_ADMIN', 'HOSPITAL_MANAGER'] },
-      { path: '/transfers', label: 'Transfer Ledger', icon: Truck, roles: [] },
-      { path: '/procurement', label: 'Procurement', icon: ShoppingCart, roles: ['SUPER_ADMIN', 'NETWORK_ADMIN', 'HOSPITAL_MANAGER', 'PHARMACY_STAFF'] },
+      { path: '/forecasting', label: 'Shortage Predictions', icon: TrendingUp, roles: [] },
+      { path: '/expiry', label: 'Expiry Watchlist', icon: AlertTriangle, roles: [] },
+      {
+        path: '/redistribution',
+        label: 'Transfer Medicine',
+        icon: ArrowLeftRight,
+        roles: ['SUPER_ADMIN', 'NETWORK_ADMIN', 'HOSPITAL_MANAGER'],
+      },
+      { path: '/network-map', label: 'Hospital Map', icon: Map, roles: ['SUPER_ADMIN', 'NETWORK_ADMIN', 'HOSPITAL_MANAGER', 'PHARMACY_STAFF', 'VIEWER'] },
     ],
   },
   {
     section: 'Operations',
     items: [
-      { path: '/simulator', label: 'Crisis Simulator', icon: Zap, roles: ['SUPER_ADMIN', 'NETWORK_ADMIN', 'HOSPITAL_MANAGER'] },
-      { path: '/ai-assistant', label: 'AI Copilot', icon: Bot, roles: [] },
+      { path: '/transfers', label: 'Transfers', icon: Truck, roles: ['SUPER_ADMIN', 'NETWORK_ADMIN', 'HOSPITAL_MANAGER', 'PHARMACY_STAFF', 'VIEWER'] },
+      {
+        path: '/procurement',
+        label: 'Recommended Purchases',
+        icon: ShoppingCart,
+        roles: ['SUPER_ADMIN', 'NETWORK_ADMIN', 'HOSPITAL_MANAGER', 'PHARMACY_STAFF', 'PROCUREMENT_OFFICER'],
+      },
+      { path: '/ai-assistant', label: 'AI Helper', icon: Bot, roles: [] },
+      {
+        path: '/simulator',
+        label: 'What-If Simulator',
+        icon: Zap,
+        roles: ['SUPER_ADMIN', 'NETWORK_ADMIN', 'HOSPITAL_MANAGER'],
+      },
+    ],
+  },
+  {
+    section: 'Governance',
+    items: [
+      { path: '/analytics', label: 'Reports', icon: BarChart2, roles: [] },
       { path: '/settings', label: 'Settings', icon: Settings, roles: [] },
     ],
   },
@@ -85,8 +98,8 @@ export default function AppLayout() {
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [theme, setTheme] = useState('light')
   const [commandOpen, setCommandOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const [commandQuery, setCommandQuery] = useState('')
 
   const userRole = user?.role || 'VIEWER'
@@ -104,9 +117,10 @@ export default function AppLayout() {
   )
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem('theme') || 'light'
-    setTheme(savedTheme)
-    applyTheme(savedTheme)
+    // Enforce warm editorial ivory workspace without legacy dark classes
+    document.documentElement.classList.remove('dark')
+    document.documentElement.removeAttribute('data-theme')
+    localStorage.setItem('theme', 'light')
   }, [])
 
   useEffect(() => {
@@ -127,32 +141,19 @@ export default function AppLayout() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const applyTheme = (newTheme) => {
-    const isDark =
-      newTheme === 'dark' ||
-      (newTheme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light')
-    document.documentElement.classList.toggle('dark', isDark)
-  }
-
-  const handleThemeChange = (newTheme) => {
-    setTheme(newTheme)
-    localStorage.setItem('theme', newTheme)
-    applyTheme(newTheme)
-  }
-
   const handleLogout = async () => {
     await logout()
     navigate('/login')
   }
 
   const currentPageLabel = useMemo(() => {
+    if (location.pathname.startsWith('/profile')) return 'Profile'
     const match = allNavItems.find((item) =>
       item.path === '/'
         ? location.pathname === '/'
         : location.pathname.startsWith(item.path)
     )
-    return match?.label || 'Workspace'
+    return match?.label || 'Overview'
   }, [allNavItems, location.pathname])
 
   const commandResults = useMemo(() => {
@@ -162,43 +163,42 @@ export default function AppLayout() {
   }, [allNavItems, commandQuery])
 
   return (
-    <div className="min-h-screen flex bg-neutral-50 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-50 bg-telemetry-grid">
-      {/* Mobile Backdrop */}
+    <div className="min-h-screen flex bg-[#FAF7F2] text-[#221A1D]">
+      {/* Mobile Drawer Backdrop */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 bg-neutral-950/60 backdrop-blur-[2px] z-40 lg:hidden"
+          className="fixed inset-0 bg-[#221A1D]/45 z-40 lg:hidden"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
-      {/* Left Command Rail */}
+      {/* Deep Burgundy Sidebar */}
       <aside
         className={clsx(
-          'fixed lg:sticky top-0 left-0 z-50 h-screen flex flex-col border-r border-neutral-200 dark:border-neutral-800 bg-neutral-0 dark:bg-neutral-900 transition-all duration-200 flex-shrink-0',
-          sidebarCollapsed ? 'w-[72px]' : 'w-64',
+          'fixed lg:sticky top-0 left-0 z-50 h-screen flex flex-col bg-[#542B35] text-[#FAF7F2] border-r border-[#44212A] transition-all duration-200 flex-shrink-0',
+          sidebarCollapsed ? 'w-[76px]' : 'w-64',
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
       >
-        {/* Brand Header */}
-        <div className="h-16 px-4 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2">
+        {/* Editorial Brand Header */}
+        <div className="h-16 px-4 border-b border-white/10 flex items-center justify-between gap-2">
           <div className={clsx('flex items-center gap-3 min-w-0', sidebarCollapsed && 'justify-center w-full')}>
-            <div className="w-9 h-9 rounded-md bg-primary-500 dark:bg-success-400 flex items-center justify-center flex-shrink-0 relative">
-              <Activity className="w-5 h-5 text-white dark:text-neutral-950" />
-              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-danger-500 border-2 border-neutral-0 dark:border-neutral-900" />
+            <div className="w-9 h-9 rounded-xl bg-[#C87555] flex items-center justify-center flex-shrink-0">
+              <Activity className="w-5 h-5 text-white" />
             </div>
             {!sidebarCollapsed && (
               <div className="min-w-0">
-                <div className="font-display font-bold text-base tracking-tight text-neutral-900 dark:text-neutral-50 leading-none">
-                  MEDICHAIN<span className="text-danger-500">.AI</span>
+                <div className="font-display font-bold text-base tracking-tight text-white leading-none">
+                  MediChain <span className="text-[#D6A34D]">AI</span>
                 </div>
-                <div className="font-mono text-[10px] uppercase tracking-widest text-neutral-500 dark:text-neutral-400 mt-1">
-                  Bio-Supply Grid
+                <div className="text-[11px] font-medium tracking-wide text-[#F0E5D8]/70 mt-1">
+                  Clinical Supply Network
                 </div>
               </div>
             )}
           </div>
           <button
-            className="lg:hidden p-1.5 rounded text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="lg:hidden p-1.5 rounded-xl text-[#F0E5D8]/80 hover:bg-white/10 hover:text-white"
             onClick={() => setMobileMenuOpen(false)}
             aria-label="Close navigation"
           >
@@ -207,15 +207,15 @@ export default function AppLayout() {
         </div>
 
         {/* Navigation Sections */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Main navigation">
+        <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6" aria-label="Main navigation">
           {filteredGroups.map((group) => (
             <div key={group.section}>
               {!sidebarCollapsed && (
-                <div className="px-2.5 mb-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-500">
+                <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#D6A34D]/90">
                   {group.section}
                 </div>
               )}
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 {group.items.map((item) => (
                   <NavLink
                     key={item.path}
@@ -225,16 +225,25 @@ export default function AppLayout() {
                     title={sidebarCollapsed ? item.label : undefined}
                     className={({ isActive }) =>
                       clsx(
-                        'group flex items-center gap-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors relative',
+                        'group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors',
                         isActive
-                          ? 'bg-primary-500 text-white dark:bg-success-400/15 dark:text-success-300 dark:border dark:border-success-400/30'
-                          : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-50 hover:bg-neutral-100 dark:hover:bg-neutral-800/70',
+                          ? 'bg-[#FAF7F2] text-[#542B35] font-semibold'
+                          : 'text-[#F0E5D8]/85 hover:text-white hover:bg-white/10',
                         sidebarCollapsed && 'justify-center px-0'
                       )
                     }
                   >
-                    <item.icon className="w-4 h-4 flex-shrink-0" />
-                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                    {({ isActive }) => (
+                      <>
+                        <item.icon
+                          className={clsx(
+                            'w-4 h-4 flex-shrink-0',
+                            isActive ? 'text-[#C87555]' : 'text-[#F0E5D8]/80 group-hover:text-white'
+                          )}
+                        />
+                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      </>
+                    )}
                   </NavLink>
                 ))}
               </div>
@@ -242,24 +251,21 @@ export default function AppLayout() {
           ))}
         </nav>
 
-        {/* Collapse & Operator Footer */}
-        <div className="p-3 border-t border-neutral-200 dark:border-neutral-800 space-y-2">
+        {/* Operator Scope & Collapse Rail */}
+        <div className="p-3 border-t border-white/10 space-y-2.5">
           {!sidebarCollapsed && (
-            <div className="px-2.5 py-2 rounded-md bg-neutral-100/80 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/60">
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#44212A] border border-white/10">
               <div className="flex items-center justify-between">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                  Clearance
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#D6A34D]">
+                  Active Role
                 </span>
-                <span className="inline-flex items-center gap-1 font-mono text-[10px] text-success-600 dark:text-success-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-success-500 animate-pulse" />
-                  LIVE
-                </span>
+                <span className="w-2 h-2 rounded-full bg-[#D6A34D]" aria-hidden="true" />
               </div>
-              <div className="font-mono text-xs font-semibold text-neutral-900 dark:text-neutral-100 mt-0.5 truncate">
-                {userRole}
+              <div className="text-xs font-semibold text-white mt-1 truncate">
+                {userRole.replaceAll('_', ' ')}
               </div>
               {user?.hospital_name && (
-                <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                <div className="text-[11px] text-[#F0E5D8]/75 truncate mt-0.5">
                   {user.hospital_name}
                 </div>
               )}
@@ -268,124 +274,109 @@ export default function AppLayout() {
 
           <button
             onClick={() => setSidebarCollapsed((c) => !c)}
-            className="hidden lg:flex w-full items-center justify-center gap-2 px-2.5 py-2 rounded-md text-xs font-mono uppercase tracking-wider text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+            className="hidden lg:flex w-full items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[#F0E5D8]/80 hover:text-white hover:bg-white/10 transition-colors"
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             {sidebarCollapsed ? (
               <ChevronRight className="w-4 h-4" />
             ) : (
               <>
                 <ChevronLeft className="w-4 h-4" />
-                <span>Collapse Rail</span>
+                <span>Collapse Sidebar</span>
               </>
             )}
           </button>
         </div>
       </aside>
 
-      {/* Main Telemetry Workspace */}
-      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
-        {/* Top Command Header */}
-        <header className="sticky top-0 z-30 h-16 border-b border-neutral-200 dark:border-neutral-800 bg-neutral-0/90 dark:bg-neutral-900/90 backdrop-blur-md">
-          <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-4">
+      {/* Main Ivory Workspace */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen bg-[#FAF7F2]">
+        {/* Editorial Top Header */}
+        <header className="sticky top-0 z-30 h-16 border-b border-[#E4D9CB] bg-white">
+          <div className="h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
-                className="lg:hidden p-2 rounded-md text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                className="lg:hidden p-2 rounded-xl text-[#542B35] hover:bg-[#F0E5D8]"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Open navigation"
               >
                 <Menu className="w-5 h-5" />
               </button>
 
-              <div className="hidden sm:flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                <span>GRID</span>
-                <span>/</span>
-                <span className="text-neutral-900 dark:text-neutral-100 font-semibold">
+              <div className="flex items-center gap-2 text-xs font-medium text-[#766A68]">
+                <span className="hidden sm:inline uppercase tracking-wider text-[#9A8E88]">
+                  MediChain AI
+                </span>
+                <span className="hidden sm:inline text-[#D1C3B3]">/</span>
+                <span className="font-display text-sm sm:text-base font-semibold text-[#542B35] truncate">
                   {currentPageLabel}
                 </span>
               </div>
             </div>
 
-            {/* Quick Command Jump */}
+            {/* Quick Navigation Jump */}
             <button
               type="button"
               onClick={() => {
                 setCommandOpen(true)
                 setCommandQuery('')
               }}
-              className="hidden md:flex items-center justify-between w-72 px-3 py-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-950/60 text-xs text-neutral-500 hover:border-primary-500 dark:hover:border-success-400 transition-colors"
+              className="hidden md:flex items-center justify-between w-72 px-3.5 py-2 rounded-xl border border-[#E4D9CB] bg-[#FAF7F2] text-xs text-[#5B5052] hover:border-[#C87555] transition-colors"
             >
               <span className="flex items-center gap-2">
-                <Search className="w-3.5 h-3.5" />
-                Jump to module...
+                <Search className="w-3.5 h-3.5 text-[#766A68]" />
+                Jump to workspace...
               </span>
-              <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-neutral-200/70 dark:bg-neutral-800 font-mono text-[10px] text-neutral-600 dark:text-neutral-300">
+              <kbd className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg bg-[#F0E5D8] text-[10px] font-semibold text-[#542B35]">
                 <Command className="w-2.5 h-2.5" />K
               </kbd>
             </button>
 
-            <div className="flex items-center gap-2">
-              {/* Theme Switcher */}
-              <Dropdown>
-                <DropdownTrigger asChild>
-                  <button
-                    className="p-2 rounded-md border border-transparent hover:border-neutral-200 dark:hover:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
-                    aria-label="Change theme"
-                  >
-                    {theme === 'dark' ? (
-                      <Moon className="w-4 h-4" />
-                    ) : theme === 'light' ? (
-                      <Sun className="w-4 h-4" />
-                    ) : (
-                      <Monitor className="w-4 h-4" />
-                    )}
-                  </button>
-                </DropdownTrigger>
-                <div className="w-40">
-                  <DropdownItem onClick={() => handleThemeChange('light')}>
-                    <Sun className="w-4 h-4" /> Ivory Light
-                  </DropdownItem>
-                  <DropdownItem onClick={() => handleThemeChange('dark')}>
-                    <Moon className="w-4 h-4" /> Telemetry Dark
-                  </DropdownItem>
-                  <DropdownItem onClick={() => handleThemeChange('system')}>
-                    <Monitor className="w-4 h-4" /> System
-                  </DropdownItem>
-                </div>
-              </Dropdown>
+            <div className="flex items-center gap-2.5">
+              {/* How It Works / Onboarding Guide */}
+              <button
+                type="button"
+                onClick={() => setHelpOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E4D9CB] bg-[#FAF7F2] text-xs font-semibold text-[#542B35] hover:bg-[#F0E5D8] transition-colors"
+                aria-label="How It Works"
+              >
+                <HelpCircle className="w-4 h-4 text-[#C87555]" />
+                <span className="hidden sm:inline">How It Works</span>
+              </button>
 
-              {/* Live Alerts Feed */}
+              {/* Alerts Dropdown */}
               <Dropdown>
                 <DropdownTrigger asChild>
                   <button
-                    className="relative p-2 rounded-md border border-transparent hover:border-neutral-200 dark:hover:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+                    className="relative p-2.5 rounded-xl border border-[#E4D9CB] bg-[#FAF7F2] text-[#542B35] hover:bg-[#F0E5D8] transition-colors"
                     aria-label="Notifications"
                   >
                     <Bell className="w-4 h-4" />
                     {unreadCount > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-danger-500 text-white font-mono text-[10px] font-bold rounded-full flex items-center justify-center">
+                      <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-[#A93838] text-white text-[10px] font-bold rounded-full flex items-center justify-center">
                         {unreadCount > 9 ? '9+' : unreadCount}
                       </span>
                     )}
                   </button>
                 </DropdownTrigger>
                 <div className="w-80">
-                  <div className="px-4 py-2.5 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
-                    <span className="font-mono text-xs font-semibold uppercase tracking-wider">
+                  <div className="px-4 py-3 border-b border-[#E4D9CB] bg-[#FAF7F2] flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#542B35]">
                       Active Alerts ({unreadCount})
                     </span>
                     {unreadCount > 0 && (
                       <button
                         type="button"
                         onClick={markAllAsRead}
-                        className="text-xs text-primary-500 dark:text-success-400 hover:underline flex items-center gap-1"
+                        className="text-xs font-medium text-[#C87555] hover:text-[#542B35] flex items-center gap-1"
                       >
-                        <CheckCheck className="w-3.5 h-3.5" /> Ack all
+                        <CheckCheck className="w-3.5 h-3.5" /> Mark all read
                       </button>
                     )}
                   </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-neutral-200/70 dark:divide-neutral-800">
+                  <div className="max-h-72 overflow-y-auto divide-y divide-[#EFE7DC]">
                     {notifications.length === 0 ? (
-                      <div className="px-4 py-6 text-center text-xs text-neutral-500">
+                      <div className="px-4 py-6 text-center text-xs text-[#766A68]">
                         No active network alerts.
                       </div>
                     ) : (
@@ -395,21 +386,19 @@ export default function AppLayout() {
                           type="button"
                           onClick={() => markAsRead(n.id)}
                           className={clsx(
-                            'w-full px-4 py-2.5 text-left hover:bg-neutral-100/70 dark:hover:bg-neutral-800/60 transition-colors',
-                            !n.read && 'bg-danger-50/40 dark:bg-danger-900/10'
+                            'w-full px-4 py-3 text-left hover:bg-[#FAF7F2] transition-colors',
+                            !n.read && 'bg-[#FCF8EE]'
                           )}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-neutral-900 dark:text-neutral-100 truncate">
+                            <span className="text-xs font-semibold text-[#221A1D] truncate">
                               {n.title || 'Network Alert'}
                             </span>
                             <Badge variant={n.severity === 'CRITICAL' ? 'critical' : 'high'} size="sm">
-                              {n.severity || 'INFO'}
+                              {n.severity || 'WARN'}
                             </Badge>
                           </div>
-                          <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-1 line-clamp-2">
-                            {n.message}
-                          </p>
+                          <p className="text-xs text-[#5B5052] mt-1 line-clamp-2">{n.message}</p>
                         </button>
                       ))
                     )}
@@ -417,11 +406,11 @@ export default function AppLayout() {
                 </div>
               </Dropdown>
 
-              {/* Operator Profile Menu */}
+              {/* Profile Menu */}
               <Dropdown>
                 <DropdownTrigger asChild>
                   <button
-                    className="flex items-center gap-2.5 pl-1.5 pr-2.5 py-1 rounded-md border border-neutral-200 dark:border-neutral-700 hover:border-primary-500 dark:hover:border-success-400 transition-colors"
+                    className="flex items-center gap-2.5 pl-1.5 pr-3 py-1 rounded-xl border border-[#E4D9CB] bg-[#FAF7F2] hover:bg-[#F0E5D8] transition-colors"
                     aria-label="User menu"
                   >
                     <Avatar
@@ -436,42 +425,35 @@ export default function AppLayout() {
                       }
                     />
                     <div className="hidden sm:block text-left">
-                      <div className="text-xs font-semibold text-neutral-900 dark:text-neutral-100 leading-tight">
+                      <div className="text-xs font-semibold text-[#221A1D] leading-tight">
                         {user?.full_name || 'Operator'}
                       </div>
-                      <div className="font-mono text-[10px] text-neutral-500 dark:text-neutral-400 leading-tight">
-                        {user?.role}
+                      <div className="text-[11px] text-[#766A68] leading-tight">
+                        {user?.role?.replaceAll('_', ' ')}
                       </div>
                     </div>
                   </button>
                 </DropdownTrigger>
                 <div className="w-56">
-                  <div className="px-4 py-3 border-b border-neutral-200 dark:border-neutral-700">
-                    <p className="text-sm font-semibold text-neutral-900 dark:text-white">
-                      {user?.full_name}
-                    </p>
-                    <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate">
-                      {user?.email}
-                    </p>
-                    <Badge variant="primary" size="sm" className="mt-1.5">
+                  <div className="px-4 py-3 border-b border-[#E4D9CB] bg-[#FAF7F2]">
+                    <p className="text-sm font-semibold text-[#221A1D]">{user?.full_name}</p>
+                    <p className="text-xs text-[#5B5052] truncate">{user?.email}</p>
+                    <Badge variant="medium" size="sm" className="mt-2">
                       {user?.role}
                     </Badge>
                   </div>
                   <DropdownItem asChild>
                     <NavLink to="/profile">
-                      <User className="w-4 h-4" /> Profile & Clearance
+                      <User className="w-4 h-4 text-[#542B35]" /> Profile & Access
                     </NavLink>
                   </DropdownItem>
                   <DropdownItem asChild>
                     <NavLink to="/settings">
-                      <Settings className="w-4 h-4" /> System Preferences
+                      <Settings className="w-4 h-4 text-[#542B35]" /> Settings
                     </NavLink>
                   </DropdownItem>
                   <div className="dropdown-divider" />
-                  <DropdownItem
-                    onClick={handleLogout}
-                    className="text-danger-600 dark:text-danger-400"
-                  >
+                  <DropdownItem onClick={handleLogout} className="text-[#A93838]">
                     <LogOut className="w-4 h-4" /> Sign Out
                   </DropdownItem>
                 </div>
@@ -481,36 +463,36 @@ export default function AppLayout() {
         </header>
 
         {/* Page Body */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">
+        <main className="flex-1 p-5 sm:p-7 lg:p-9 max-w-[1520px] w-full mx-auto">
           <Outlet />
         </main>
       </div>
 
-      {/* Command Palette Modal */}
+      {/* Quick Navigation Palette */}
       {commandOpen && (
         <div
-          className="fixed inset-0 z-50 bg-neutral-950/60 backdrop-blur-[2px] flex items-start justify-center pt-24 p-4"
+          className="fixed inset-0 z-50 bg-[#221A1D]/45 flex items-start justify-center pt-24 p-4"
           onClick={() => setCommandOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-0 dark:bg-neutral-900 shadow-xl overflow-hidden"
+            className="w-full max-w-lg rounded-2xl border border-[#E4D9CB] bg-white shadow-xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-3 px-4 py-3 border-b border-neutral-200 dark:border-neutral-800">
-              <Search className="w-4 h-4 text-neutral-400" />
+            <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[#E4D9CB] bg-[#FAF7F2]">
+              <Search className="w-4 h-4 text-[#542B35]" />
               <input
                 autoFocus
                 type="text"
                 value={commandQuery}
                 onChange={(e) => setCommandQuery(e.target.value)}
-                placeholder="Type a module name (e.g. Forecast, Simulator, Map)..."
-                className="flex-1 bg-transparent text-sm outline-none text-neutral-900 dark:text-neutral-50 placeholder-neutral-400"
+                placeholder="Jump to module (e.g. Inventory, Expiry, Simulator)..."
+                className="flex-1 bg-transparent text-sm outline-none text-[#221A1D] placeholder-[#9A8E88]"
               />
-              <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-500">
+              <kbd className="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-[#F0E5D8] text-[#542B35]">
                 ESC
               </kbd>
             </div>
-            <div className="max-h-80 overflow-y-auto divide-y divide-neutral-200/60 dark:divide-neutral-800">
+            <div className="max-h-80 overflow-y-auto divide-y divide-[#EFE7DC]">
               {commandResults.map((item) => (
                 <button
                   key={item.path}
@@ -519,24 +501,53 @@ export default function AppLayout() {
                     navigate(item.path)
                     setCommandOpen(false)
                   }}
-                  className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-neutral-100 dark:hover:bg-neutral-800/70 transition-colors"
+                  className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAF7F2] transition-colors"
                 >
-                  <span className="flex items-center gap-3 text-sm font-medium">
-                    <item.icon className="w-4 h-4 text-primary-500 dark:text-success-400" />
+                  <span className="flex items-center gap-3 text-sm font-medium text-[#221A1D]">
+                    <item.icon className="w-4 h-4 text-[#C87555]" />
                     {item.label}
                   </span>
-                  <span className="font-mono text-[11px] text-neutral-400">{item.path}</span>
+                  <span className="text-xs text-[#766A68]">{item.path}</span>
                 </button>
               ))}
               {commandResults.length === 0 && (
-                <div className="px-4 py-8 text-center text-xs text-neutral-500">
-                  No matching modules.
+                <div className="px-4 py-8 text-center text-xs text-[#766A68]">
+                  No matching pages.
                 </div>
               )}
             </div>
           </div>
         </div>
       )}
+
+      {/* First-Time User Onboarding / How It Works Guide */}
+      <Modal isOpen={helpOpen} onClose={() => setHelpOpen(false)} title="Welcome to MediChain AI — How It Works" size="lg">
+        <div className="space-y-4 text-sm text-[#221A1D]">
+          <p className="text-[#5B5052]">
+            MediChain AI helps hospital pharmacy teams prevent medicine shortages and expiry waste across hospitals. Follow these five simple steps:
+          </p>
+          <ol className="space-y-3 list-decimal list-inside">
+            <li className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D9CB]">
+              <strong>Check Medicine Inventory:</strong> Add batches, record daily ward dispensing, and export/import CSV spreadsheets. Oldest usable stock is always used first.
+            </li>
+            <li className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D9CB]">
+              <strong>Spot Shortages &amp; Expiry Early:</strong> Open <em>Shortage Predictions</em> to see medicines expected to run out, and <em>Expiry Watchlist</em> to rescue stock expiring within 30 days.
+            </li>
+            <li className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D9CB]">
+              <strong>Transfer Medicine to Another Hospital:</strong> When one hospital has safe extra stock (keeping its 7-day buffer intact) and another needs help, request and approve a transfer — then track Dispatch and Confirm Delivery in <em>Transfers</em>.
+            </li>
+            <li className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D9CB]">
+              <strong>Compare Buying vs. Transferring:</strong> In <em>Recommended Purchases</em>, compare ordering from a supplier against redistributing surplus first.
+            </li>
+            <li className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E4D9CB]">
+              <strong>Test Emergencies Safely:</strong> Use the <em>What-If Simulator</em> to simulate demand spikes or supplier delays — your live hospital stock is never modified.
+            </li>
+          </ol>
+          <div className="flex justify-end pt-2">
+            <Button onClick={() => setHelpOpen(false)}>Got It</Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

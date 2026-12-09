@@ -114,13 +114,14 @@ When the LLM is unavailable, a rule-based fallback provides deterministic answer
         self.consumption = ConsumptionService(db)
 
         # Initialize LLM adapter
+        resolved_model = llm_model or llm_kwargs.pop("model", None)
         self.llm_adapter = create_llm_adapter(
             provider=llm_provider,
-            model=llm_model,
+            model=resolved_model,
             **llm_kwargs
         )
         self.llm_provider = llm_provider
-        self.llm_model = llm_model or self.llm_adapter.model
+        self.llm_model = resolved_model or self.llm_adapter.model
 
         # Initialize fallback system
         self.fallback = RuleBasedFallback()
@@ -181,15 +182,17 @@ When the LLM is unavailable, a rule-based fallback provides deterministic answer
         # Generate response
         if use_llm:
             response = await self._answer_with_llm(query, context, sources)
+            actual_method = response.method
+            response.provider = self.llm_provider if actual_method == "llm" else "rule_based"
+            response.model = self.llm_model if actual_method == "llm" else "rule_based"
         else:
             response = await self._answer_with_fallback(query, context, sources)
-
-        response.method = method
-        response.provider = self.llm_provider if use_llm else "rule_based"
-        response.model = self.llm_model
+            response.method = "rule_based"
+            response.provider = "rule_based"
+            response.model = self.llm_model
 
         # Add disclaimer for rule-based
-        if method == "rule_based":
+        if response.method == "rule_based":
             response.disclaimer = (
                 "This response is generated from structured application data "
                 "using deterministic rules. No LLM was used."

@@ -84,7 +84,7 @@ export default function Forecasting() {
       runForecastAnalysis(selectedHospital, selectedMedicine)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedHospital, selectedMedicine])
+  }, [selectedHospital, selectedMedicine, selectedModel, horizonDays])
 
   const chartData = (forecastResult?.forecast || []).map((pt) => ({
     date: pt.forecast_date,
@@ -99,12 +99,12 @@ export default function Forecasting() {
     <div className="space-y-6">
       <div className="card p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
-          <div className="font-mono text-[11px] uppercase tracking-widest text-primary-500 dark:text-success-400">
-            Predictive Intelligence Engine
+          <div className="font-mono text-[11px] uppercase tracking-widest text-primary-500">
+            Shortage Early Warning
           </div>
-          <h1 className="font-display text-2xl font-bold mt-1">Demand Forecasting & Stockout Risk</h1>
+          <h1 className="font-display text-2xl font-bold mt-1">Medicine Expected to Run Out</h1>
           <p className="text-sm text-neutral-500 mt-0.5">
-            Deterministic ensemble (SMA, WMA, Holt-Winters, AR(1)) trained on historical hospital dispensing
+            Predicts upcoming medicine demand and warns early when stock may drop below safe levels before delivery arrives.
           </p>
         </div>
         <Button
@@ -188,7 +188,7 @@ export default function Forecasting() {
 
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 pt-2">
           {/* Forecast Chart */}
-          <div className="xl:col-span-8">
+          <div className="xl:col-span-8 min-w-0">
             <div className="flex items-center justify-between mb-3">
               <div>
                 <div className="font-mono text-[11px] uppercase text-neutral-500">
@@ -211,9 +211,9 @@ export default function Forecasting() {
                 data={chartData}
                 xKey="date"
                 series={[
-                  { key: 'upper', name: '95% Upper Bound', color: '#94a3b8' },
-                  { key: 'predicted', name: 'Predicted Demand', color: '#0a5c4a' },
-                  { key: 'lower', name: '95% Lower Bound', color: '#cbd5e1' },
+                  { key: 'upper', name: '95% Upper Bound', color: '#D6A34D' },
+                  { key: 'predicted', name: 'Predicted Demand', color: '#C87555' },
+                  { key: 'lower', name: '95% Lower Bound', color: '#8C6D62' },
                 ]}
                 height={300}
               />

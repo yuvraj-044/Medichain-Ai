@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.deps import get_current_user, get_db
+from app.api.v1.deps import get_current_user, get_db, enforce_hospital_access
 from app.models.alert import Alert, AlertStatus
 from app.models.hospital import Hospital
 from app.models.inventory import Consumption, InventoryBatch, StockMovement
@@ -42,6 +42,7 @@ async def get_dashboard_analytics(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    scoped_hospital_id = enforce_hospital_access(current_user, hospital_id)
     today = date.today()
     start_date = today - timedelta(days=days)
 
@@ -53,8 +54,8 @@ async def get_dashboard_analytics(
     ) or 0
 
     batch_query = select(InventoryBatch).where(InventoryBatch.deleted_at.is_(None))
-    if hospital_id:
-        batch_query = batch_query.where(InventoryBatch.hospital_id == hospital_id)
+    if scoped_hospital_id:
+        batch_query = batch_query.where(InventoryBatch.hospital_id == scoped_hospital_id)
     batches = (await db.execute(batch_query)).scalars().all()
 
     total_batches = len(batches)
@@ -69,8 +70,8 @@ async def get_dashboard_analytics(
     )
 
     cons_query = select(Consumption).where(Consumption.consumption_date >= start_date)
-    if hospital_id:
-        cons_query = cons_query.where(Consumption.hospital_id == hospital_id)
+    if scoped_hospital_id:
+        cons_query = cons_query.where(Consumption.hospital_id == scoped_hospital_id)
     consumptions = (await db.execute(cons_query)).scalars().all()
 
     daily_map = {}
@@ -116,18 +117,31 @@ async def get_dashboard_analytics(
             "id": str(m.id),
             "type": "transfer" if "TRANSFER" in m.movement_type.value else "inventory",
             "status": "completed" if m.quantity > 0 else "info",
-            "message": f"{m.movement_type.value.replace('_', ' ').title()}: {abs(m.quantity)} units ({m.reason})",
+            "message": f"{m.movement_type.value.replace('_', ' ').title()}: {abs(m.quantity)} units" + (f" ({m.notes})" if m.notes else ""),
             "time": m.created_at.isoformat() if m.created_at else "",
         }
         for m in movements
     ]
 
+    pending_transfers = await db.scalar(
+        select(func.count()).where(
+            Transfer.deleted_at.is_(None),
+            Transfer.status == TransferStatus.PENDING_APPROVAL,
+        )
+    ) or 0
+
+    procurement_recommendations = await db.scalar(
+        select(func.count()).where(Procurement.deleted_at.is_(None))
+    ) or 0
+
     return {
         "network_overview": {
             "total_hospitals": total_hospitals,
             "total_medicines": total_medicines,
+            "pending_transfers": pending_transfers,
             "active_transfers": active_transfers,
             "completed_transfers": completed_transfers,
+            "procurement_recommendations": procurement_recommendations,
             "hospitals_change": 0,
             "medicines_change": 0,
         },
@@ -347,13 +361,18 @@ async def export_analytics_csv(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    scoped_hospital_id = enforce_hospital_access(current_user, payload.hospital_id)
     output = io.StringIO()
     writer = csv.writer(output)
+    today = date.today()
 
     if payload.report_type == "consumption":
         writer.writerow(["Date", "Hospital", "Medicine", "Department", "Quantity"])
-        since = date.today() - timedelta(days=payload.days)
-        rows = (await db.execute(select(Consumption).where(Consumption.consumption_date >= since).limit(2000))).scalars().all()
+        since = today - timedelta(days=payload.days)
+        stmt = select(Consumption).where(Consumption.consumption_date >= since)
+        if scoped_hospital_id:
+            stmt = stmt.where(Consumption.hospital_id == scoped_hospital_id)
+        rows = (await db.execute(stmt.limit(2000))).scalars().all()
         for r in rows:
             writer.writerow([
                 r.consumption_date.isoformat(),
@@ -362,9 +381,84 @@ async def export_analytics_csv(
                 r.department or "General",
                 r.quantity,
             ])
+    elif payload.report_type == "expiry":
+        writer.writerow(["Batch Number", "Hospital", "Medicine", "Available Qty", "Expiry Date", "Days Remaining", "Value At Risk"])
+        cutoff = today + timedelta(days=payload.days or 90)
+        stmt = select(InventoryBatch).where(InventoryBatch.deleted_at.is_(None), InventoryBatch.expiry_date <= cutoff)
+        if scoped_hospital_id:
+            stmt = stmt.where(InventoryBatch.hospital_id == scoped_hospital_id)
+        rows = (await db.execute(stmt.order_by(InventoryBatch.expiry_date.asc()).limit(2000))).scalars().all()
+        for b in rows:
+            avail = max(0, (b.quantity_on_hand or 0) - (b.quantity_reserved or 0))
+            writer.writerow([
+                b.batch_number,
+                b.hospital.name if b.hospital else str(b.hospital_id),
+                b.medicine.generic_name if b.medicine else str(b.medicine_id),
+                avail,
+                b.expiry_date.isoformat(),
+                (b.expiry_date - today).days,
+                round(avail * float(b.unit_cost or 0), 2),
+            ])
+    elif payload.report_type == "transfers":
+        writer.writerow(["Transfer ID", "From Hospital", "To Hospital", "Status", "Priority", "Requested At", "Total Units"])
+        stmt = select(Transfer).where(Transfer.deleted_at.is_(None)).order_by(Transfer.created_at.desc()).limit(2000)
+        rows = (await db.execute(stmt)).scalars().all()
+        for t in rows:
+            if scoped_hospital_id and scoped_hospital_id not in (t.from_hospital_id, t.to_hospital_id):
+                continue
+            qty = sum(i.proposed_quantity for i in (t.items or []))
+            writer.writerow([
+                str(t.id),
+                t.from_hospital.name if t.from_hospital else str(t.from_hospital_id),
+                t.to_hospital.name if t.to_hospital else str(t.to_hospital_id),
+                t.status.value,
+                t.priority.value,
+                t.requested_at.isoformat() if t.requested_at else "",
+                qty,
+            ])
+    elif payload.report_type == "procurement":
+        writer.writerow(["Order ID", "Hospital", "Medicine", "Supplier", "Suggested Qty", "Unit Cost", "Total Cost", "Status"])
+        stmt = select(Procurement).where(Procurement.deleted_at.is_(None))
+        if scoped_hospital_id:
+            stmt = stmt.where(Procurement.hospital_id == scoped_hospital_id)
+        rows = (await db.execute(stmt.limit(2000))).scalars().all()
+        for p in rows:
+            writer.writerow([
+                str(p.id),
+                p.hospital.name if p.hospital else str(p.hospital_id),
+                p.medicine.generic_name if p.medicine else str(p.medicine_id),
+                p.supplier.name if p.supplier else "Unassigned",
+                p.suggested_quantity,
+                float(p.unit_cost or 0),
+                float(p.total_cost or 0),
+                p.status.value if hasattr(p.status, "value") else str(p.status),
+            ])
+    elif payload.report_type == "stockout":
+        writer.writerow(["Hospital", "Medicine", "Available Stock", "On Hand", "Reserved", "Risk Classification"])
+        stmt = select(InventoryBatch).where(InventoryBatch.deleted_at.is_(None))
+        if scoped_hospital_id:
+            stmt = stmt.where(InventoryBatch.hospital_id == scoped_hospital_id)
+        rows = (await db.execute(stmt.limit(2000))).scalars().all()
+        agg = {}
+        for b in rows:
+            k = (b.hospital_id, b.medicine_id)
+            rec = agg.setdefault(k, {
+                "h": b.hospital.name if b.hospital else str(b.hospital_id),
+                "m": b.medicine.generic_name if b.medicine else str(b.medicine_id),
+                "avail": 0, "on_hand": 0, "res": 0,
+            })
+            rec["on_hand"] += b.quantity_on_hand or 0
+            rec["res"] += b.quantity_reserved or 0
+            rec["avail"] += max(0, (b.quantity_on_hand or 0) - (b.quantity_reserved or 0))
+        for rec in agg.values():
+            lvl = "CRITICAL" if rec["avail"] < 30 else ("HIGH" if rec["avail"] < 80 else "LOW")
+            writer.writerow([rec["h"], rec["m"], rec["avail"], rec["on_hand"], rec["res"], lvl])
     else:
         writer.writerow(["Batch Number", "Hospital", "Medicine", "On Hand", "Reserved", "Expiry Date", "Unit Cost"])
-        rows = (await db.execute(select(InventoryBatch).where(InventoryBatch.deleted_at.is_(None)).limit(2000))).scalars().all()
+        stmt = select(InventoryBatch).where(InventoryBatch.deleted_at.is_(None))
+        if scoped_hospital_id:
+            stmt = stmt.where(InventoryBatch.hospital_id == scoped_hospital_id)
+        rows = (await db.execute(stmt.limit(2000))).scalars().all()
         for b in rows:
             writer.writerow([
                 b.batch_number,
@@ -377,7 +471,7 @@ async def export_analytics_csv(
             ])
 
     output.seek(0)
-    filename = f"medichain_{payload.report_type}_{date.today().isoformat()}.csv"
+    filename = f"medichain_{payload.report_type}_{today.isoformat()}.csv"
     return StreamingResponse(
         iter([output.getvalue()]),
         media_type="text/csv",

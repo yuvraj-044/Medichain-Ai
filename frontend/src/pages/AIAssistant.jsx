@@ -50,12 +50,12 @@ export default function AIAssistant() {
           timestamp: new Date(),
         },
       ])
-    } catch {
+    } catch (err) {
       setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
-          content: 'Unable to reach AI Copilot endpoint. Check backend server status.',
+          content: err?.response?.data?.detail || 'Unable to reach AI Copilot endpoint. Check backend server status.',
           error: true,
           timestamp: new Date(),
         },
@@ -95,14 +95,14 @@ export default function AIAssistant() {
 
   return (
     <div className="space-y-6">
-      <div className="card p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="card p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <div className="font-mono text-[11px] uppercase tracking-widest text-primary-500 dark:text-success-400">
+          <div className="text-xs font-semibold uppercase tracking-wider text-[#C87555]">
             Grounded Decision Intelligence
           </div>
-          <h1 className="font-display text-2xl font-bold mt-1">AI Supply Copilot</h1>
-          <p className="text-sm text-neutral-500 mt-0.5">
-            Answers strictly from live SQLite/PostgreSQL telemetry — never fabricates stock numbers
+          <h1 className="font-display text-2xl font-bold text-[#221A1D] mt-1">AI Decision Assistant</h1>
+          <p className="text-sm text-[#5B5052] mt-0.5">
+            Answers strictly from live database metrics — never invents or alters stock figures
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -126,9 +126,9 @@ export default function AIAssistant() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* Left: Quick Summaries & Suggested Prompts */}
         <div className="xl:col-span-4 space-y-4">
-          <div className="card p-4 space-y-2">
-            <div className="font-mono text-xs uppercase text-neutral-500 mb-2">
-              1-Click Executive Briefings
+          <div className="card-sand p-5 space-y-2.5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-[#542B35] mb-2">
+              Quick Executive Briefings
             </div>
             {quickActions.map((qa) => (
               <button
@@ -136,17 +136,17 @@ export default function AIAssistant() {
                 type="button"
                 disabled={loading}
                 onClick={() => handleQuickSummary(qa.kind, qa.label)}
-                className="w-full btn-secondary justify-start text-xs py-2.5"
+                className="w-full btn-outline btn-sm justify-start text-xs py-2.5"
               >
-                <qa.icon className="w-4 h-4 text-primary-500 dark:text-success-400 flex-shrink-0" />
+                <qa.icon className="w-4 h-4 text-[#C87555] flex-shrink-0" />
                 <span className="truncate">{qa.label}</span>
               </button>
             ))}
           </div>
 
-          <div className="card p-4 space-y-2">
-            <div className="font-mono text-xs uppercase text-neutral-500 mb-2">
-              Suggested Queries
+          <div className="card p-5 space-y-2.5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-[#542B35] mb-2">
+              Suggested Questions
             </div>
             {(suggestedQuestions.length > 0
               ? suggestedQuestions
@@ -162,7 +162,7 @@ export default function AIAssistant() {
                 type="button"
                 disabled={loading}
                 onClick={() => sendQuestion(q)}
-                className="w-full text-left text-xs p-2.5 rounded border border-neutral-200 dark:border-neutral-800 hover:border-primary-500 dark:hover:border-success-400 transition-colors"
+                className="w-full text-left text-xs p-3 rounded-xl border border-[#E4D9CB] bg-[#FAF7F2] hover:bg-[#F0E5D8] hover:border-[#C87555] text-[#221A1D] transition-colors"
               >
                 {q}
               </button>
@@ -170,38 +170,40 @@ export default function AIAssistant() {
           </div>
         </div>
 
-        {/* Right: Chat Terminal */}
+        {/* Right: Conversation Surface */}
         <div className="xl:col-span-8 card flex flex-col" style={{ height: 580 }}>
-          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          <div className="flex-1 overflow-y-auto p-6 space-y-4">
             {messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto">
-                <div className="w-12 h-12 rounded-md bg-primary-500/10 text-primary-500 dark:text-success-400 flex items-center justify-center mb-3">
+                <div className="w-12 h-12 rounded-xl bg-[#F0E5D8] text-[#542B35] flex items-center justify-center mb-3">
                   <Bot className="w-6 h-6" />
                 </div>
-                <h3 className="font-display text-lg font-bold">Ready for Supply Telemetry Queries</h3>
-                <p className="text-xs text-neutral-500 mt-1 leading-relaxed">
-                  Ask about shortages, demand forecasts, expiring batches, eligible donor hospitals, or procurement costs. Add an optional <code className="font-mono">OPENAI_API_KEY</code> or <code className="font-mono">GEMINI_API_KEY</code> in <code className="font-mono">backend/.env</code> to upgrade to full LLM synthesis.
+                <h3 className="font-display text-lg font-bold text-[#221A1D]">
+                  Ready for Decision Analysis
+                </h3>
+                <p className="text-xs text-[#5B5052] mt-1.5 leading-relaxed">
+                  Ask about stockout risks, demand forecasts, expiring batches, donor hospitals, or procurement plans. Optional external synthesis can be enabled via server environment configuration.
                 </p>
               </div>
             ) : (
               messages.map((m, idx) => (
                 <div key={idx} className={`flex gap-3 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                   {m.role === 'assistant' && (
-                    <div className="w-8 h-8 rounded-md bg-primary-500 dark:bg-success-400 text-white dark:text-neutral-950 flex items-center justify-center flex-shrink-0">
+                    <div className="w-8 h-8 rounded-xl bg-[#542B35] text-white flex items-center justify-center flex-shrink-0">
                       <Bot className="w-4 h-4" />
                     </div>
                   )}
                   <div
-                    className={`max-w-[82%] rounded-lg px-4 py-3 text-sm ${
+                    className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm ${
                       m.role === 'user'
-                        ? 'bg-primary-500 text-white dark:bg-success-400 dark:text-neutral-950'
-                        : 'bg-neutral-100 dark:bg-neutral-800/80 text-neutral-900 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-700'
+                        ? 'bg-[#C87555] text-white'
+                        : 'bg-[#FAF7F2] text-[#221A1D] border border-[#E4D9CB]'
                     }`}
                   >
                     <div className="whitespace-pre-line leading-relaxed">{m.content}</div>
                     {m.sources?.length > 0 && (
-                      <div className="mt-2 pt-2 border-t border-neutral-200/70 dark:border-neutral-700 flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono text-[10px] uppercase text-neutral-500">Sources:</span>
+                      <div className="mt-2.5 pt-2 border-t border-[#E4D9CB] flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-semibold uppercase text-[#766A68]">Sources:</span>
                         {m.sources.map((s, si) => (
                           <Badge key={si} variant="neutral">{s}</Badge>
                         ))}
@@ -209,7 +211,7 @@ export default function AIAssistant() {
                     )}
                   </div>
                   {m.role === 'user' && (
-                    <div className="w-8 h-8 rounded-md bg-neutral-200 dark:bg-neutral-700 flex items-center justify-center flex-shrink-0">
+                    <div className="w-8 h-8 rounded-xl bg-[#F0E5D8] text-[#542B35] flex items-center justify-center flex-shrink-0">
                       <User className="w-4 h-4" />
                     </div>
                   )}
@@ -217,9 +219,9 @@ export default function AIAssistant() {
               ))
             )}
             {loading && (
-              <div className="flex items-center gap-2 text-xs font-mono text-neutral-500">
-                <Bot className="w-4 h-4 animate-pulse text-primary-500" />
-                Querying live hospital telemetry...
+              <div className="flex items-center gap-2 text-xs font-medium text-[#542B35]">
+                <Bot className="w-4 h-4 text-[#C87555]" />
+                Querying live supply chain metrics...
               </div>
             )}
             <div ref={messagesEndRef} />
@@ -230,7 +232,7 @@ export default function AIAssistant() {
               e.preventDefault()
               sendQuestion(inputValue)
             }}
-            className="p-4 border-t border-neutral-200 dark:border-neutral-800 flex gap-2"
+            className="p-4 border-t border-[#E4D9CB] bg-[#FAF7F2] flex gap-2.5"
           >
             <input
               type="text"

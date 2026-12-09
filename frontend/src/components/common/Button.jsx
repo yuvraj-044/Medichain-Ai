@@ -2,22 +2,23 @@ import { forwardRef } from 'react'
 import { clsx } from 'clsx'
 
 const variants = {
-  primary: 'bg-primary-600 text-white hover:bg-primary-700 focus:ring-primary-500',
-  secondary: 'bg-neutral-100 text-neutral-900 hover:bg-neutral-200 focus:ring-neutral-500 dark:bg-neutral-700 dark:text-white dark:hover:bg-neutral-600',
-  outline: 'border border-neutral-300 text-neutral-700 hover:bg-neutral-500 focus:ring-neutral-500 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-800',
-  ghost: 'text-neutral-700 hover:bg-neutral-100 focus:ring-neutral-500 dark:text-neutral-300 dark:hover:bg-neutral-800',
-  danger: 'bg-danger-600 text-white hover:bg-danger-700 focus:ring-danger-500',
-  success: 'bg-success-600 text-white hover:bg-success-700 focus:ring-success-500',
-  warning: 'bg-warning-600 text-white hover:bg-warning-700 focus:ring-warning-500',
-  info: 'bg-info-600 text-white hover:bg-info-700 focus:ring-info-500',
+  primary: 'bg-[#C87555] text-white hover:bg-[#B26244] focus:ring-[#C87555]',
+  secondary: 'bg-[#F0E5D8] text-[#221A1D] border border-[#E4D9CB] hover:bg-[#E7D8C7] focus:ring-[#C87555]',
+  burgundy: 'bg-[#542B35] text-white hover:bg-[#44212A] focus:ring-[#542B35]',
+  outline: 'border border-[#D1C3B3] bg-white text-[#221A1D] hover:border-[#C87555] hover:bg-[#FAF7F2] focus:ring-[#C87555]',
+  ghost: 'text-[#5B5052] hover:bg-[#F0E5D8] hover:text-[#221A1D] focus:ring-[#C87555]',
+  danger: 'bg-[#A93838] text-white hover:bg-[#8F2D2D] focus:ring-[#A93838]',
+  success: 'bg-[#542B35] text-white hover:bg-[#44212A] focus:ring-[#542B35]',
+  warning: 'bg-[#D6A34D] text-[#221A1D] hover:bg-[#C3903B] focus:ring-[#D6A34D]',
+  info: 'bg-[#F0E5D8] text-[#542B35] border border-[#DFCBB5] hover:bg-[#E7D8C7] focus:ring-[#542B35]',
 }
 
 const sizes = {
   xs: 'px-2.5 py-1.5 text-xs',
   sm: 'px-3 py-1.5 text-sm',
-  md: 'px-4 py-2 text-sm',
+  md: 'px-4 py-2.5 text-sm',
   lg: 'px-6 py-3 text-base',
-  xl: 'px-8 py-4 text-lg',
+  xl: 'px-8 py-3.5 text-lg',
 }
 
 const Button = forwardRef(function Button(
@@ -42,11 +43,11 @@ const Button = forwardRef(function Button(
       type={type}
       disabled={disabled || loading}
       className={clsx(
-        'inline-flex items-center justify-center font-medium rounded-lg transition-colors duration-200',
-        'focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-white dark:focus:ring-offset-neutral-900',
+        'inline-flex items-center justify-center font-medium rounded-xl transition-colors duration-150',
+        'focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-[#FAF7F2]',
         'disabled:opacity-50 disabled:cursor-not-allowed',
-        variants[variant],
-        sizes[size],
+        variants[variant] || variants.primary,
+        sizes[size] || sizes.md,
         fullWidth && 'w-full',
         className
       )}

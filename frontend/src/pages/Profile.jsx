@@ -131,9 +131,9 @@ export default function Profile() {
   return (
     <div className="space-y-6">
       {/* Profile Header */}
-      <Card className="overflow-hidden">
-        <div className="absolute top-0 left-0 right-0 h-32 bg-gradient-to-r from-primary-500 to-primary-600" />
-        <div className="relative p-6 pb-20">
+      <Card className="overflow-hidden relative" padding="none">
+        <div className="h-28 bg-[#542B35]" />
+        <div className="relative px-6 pb-6 -mt-12">
           <div className="flex flex-col sm:flex-row items-center gap-6 relative z-10">
             <div className="relative">
               <Avatar
@@ -151,22 +151,22 @@ export default function Profile() {
                 </button>
               )}
             </div>
-            <div className="flex-1 text-center sm:text-left">
-              <div className="flex items-center justify-center sm:justify-start gap-3 mb-2">
-                <h1 className="text-2xl font-bold text-white">{user.full_name}</h1>
+            <div className="flex-1 text-center sm:text-left pt-2 sm:pt-12">
+              <div className="flex items-center justify-center sm:justify-start gap-3 mb-1">
+                <h1 className="font-display text-2xl font-bold text-[#221A1D]">{user.full_name}</h1>
                 {editing && (
-                  <Button variant="ghost" size="sm" onClick={handleCancel} className="text-white hover:bg-white/10">
+                  <Button variant="ghost" size="sm" onClick={handleCancel}>
                     <X className="w-4 h-4" />
                   </Button>
                 )}
               </div>
-              <p className="text-primary-100">{user.email}</p>
-              <div className="flex items-center justify-center sm:justify-start gap-4 mt-3">
-                <Badge variant={getRoleColor(user.role)} size="lg" className="text-white">
+              <p className="text-sm text-[#5B5052]">{user.email}</p>
+              <div className="flex items-center justify-center sm:justify-start gap-3 mt-3 flex-wrap">
+                <Badge variant={getRoleColor(user.role)} size="lg">
                   {user.role}
                 </Badge>
                 {user.hospital_name && (
-                  <Badge variant="outline" className="bg-white/10 text-white border-white/20">
+                  <Badge variant="medium">
                     <Building2 className="w-3 h-3 mr-1" />
                     {user.hospital_name}
                   </Badge>
@@ -488,30 +488,24 @@ export default function Profile() {
               <div className="space-y-6">
                 <div>
                   <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4">Theme</h3>
-                  <div className="grid grid-cols-3 gap-4">
-                    {['light', 'dark', 'system'].map(theme => (
-                      <button
-                        key={theme}
-                        type="button"
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    {[
+                      { id: 'ivory', title: 'Warm Ivory', swatch: 'bg-[#FAF7F2]' },
+                      { id: 'sand', title: 'Warm Sand', swatch: 'bg-[#F0E5D8]' },
+                      { id: 'burgundy', title: 'Deep Burgundy', swatch: 'bg-[#542B35]' },
+                    ].map((preset) => (
+                      <div
+                        key={preset.id}
                         className={clsx(
-                          'p-4 rounded-lg border-2 text-center transition-colors',
-                          theme === 'system'
-                            ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
-                            : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300 dark:hover:border-neutral-600'
+                          'p-4 rounded-xl border text-center',
+                          preset.id === 'ivory'
+                            ? 'border-[#C87555] bg-[#FAF7F2]'
+                            : 'border-[#E4D9CB] bg-white'
                         )}
                       >
-                        <div className={clsx(
-                          'w-10 h-10 rounded-lg mx-auto mb-2 flex items-center justify-center',
-                          theme === 'light' && 'bg-white border border-neutral-200',
-                          theme === 'dark' && 'bg-neutral-900 border border-neutral-700',
-                          theme === 'system' && 'bg-gradient-to-br from-white to-neutral-900 border border-neutral-300'
-                        )}>
-                          {theme === 'light' && <span className="text-warning-500">☀️</span>}
-                          {theme === 'dark' && <span className="text-info-500">🌙</span>}
-                          {theme === 'system' && <span className="text-primary-500">💻</span>}
-                        </div>
-                        <p className="font-medium text-neutral-900 dark:text-white capitalize">{theme}</p>
-                      </button>
+                        <div className={clsx('w-10 h-10 rounded-xl mx-auto mb-2 border border-[#E4D9CB]', preset.swatch)} />
+                        <p className="text-sm font-semibold text-[#221A1D]">{preset.title}</p>
+                      </div>
                     ))}
                   </div>
                 </div>

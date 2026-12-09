@@ -149,14 +149,14 @@ class StockMovementResponse(BaseModel):
     batch_number: str
     movement_type: MovementType
     quantity: int
-    quantity_before: int
-    quantity_after: int
-    reference_type: Optional[ReferenceType]
-    reference_id: Optional[UUID]
-    reason: str
-    notes: Optional[str]
-    performed_by: Optional[UUID]
-    performed_by_name: Optional[str]
+    quantity_before: Optional[int] = 0
+    quantity_after: Optional[int] = 0
+    reference_type: Optional[ReferenceType] = None
+    reference_id: Optional[UUID] = None
+    reason: Optional[str] = None
+    notes: Optional[str] = None
+    performed_by: Optional[UUID] = None
+    performed_by_name: Optional[str] = None
     created_at: datetime
 
     class Config:

@@ -247,12 +247,12 @@ export function useProfile() {
   const updateMutation = useMutation('/auth/me')
 
   const updateProfile = useCallback(async (data) => {
-    const result = await updateProfileMutation.patch(data)
+    const result = await updateMutation.put(data)
     if (result) {
       fetchProfile()
     }
     return result
-  }, [updateProfileMutation, fetchProfile])
+  }, [updateMutation, fetchProfile])
 
   return {
     profile,

@@ -5,16 +5,20 @@ Network-wide inventory overview, hospital-specific inventory,
 stock adjustments, reservations, batch management, and stock movements.
 """
 
+import csv
+import io
 from typing import Optional, List
-from datetime import date
+from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
-from fastapi import APIRouter, Depends, Query, HTTPException, status
+from fastapi import APIRouter, Depends, Query, HTTPException, status, UploadFile, File
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.v1.deps import (
-    get_db, get_current_user, require_permission,
+    get_db, get_current_user, require_permission, enforce_hospital_access,
 )
 from app.core.exceptions import (
     NotFoundError, ValidationError, InsufficientStockError, ConflictError,
@@ -61,9 +65,10 @@ async def get_network_inventory(
     current_user: User = Depends(require_permission("inventory:read")),
 ) -> InventorySummaryResponse:
     """GET /inventory - Network-wide inventory overview"""
+    scoped_hospital_id = enforce_hospital_access(current_user, hospital_id)
     service = InventoryService(db)
     items, total = await service.get_network_inventory(
-        hospital_id=hospital_id,
+        hospital_id=scoped_hospital_id,
         medicine_id=medicine_id,
         low_stock=low_stock,
         expiring_days=expiring_days,
@@ -100,9 +105,10 @@ async def get_hospital_inventory(
     current_user: User = Depends(require_permission("inventory:read")),
 ) -> HospitalInventoryResponse:
     """GET /inventory/hospitals/{hospital_id} - Hospital inventory detail"""
+    scoped_hospital_id = enforce_hospital_access(current_user, hospital_id)
     service = InventoryService(db)
     items, total = await service.get_hospital_inventory(
-        hospital_id=hospital_id,
+        hospital_id=scoped_hospital_id,
         medicine_id=medicine_id,
         page=page,
         size=size,
@@ -139,6 +145,7 @@ async def list_batches(
 ):
     from datetime import timedelta
 
+    scoped_hospital_id = enforce_hospital_access(current_user, hospital_id)
     query = (
         select(InventoryBatch)
         .join(Hospital, InventoryBatch.hospital_id == Hospital.id)
@@ -147,8 +154,8 @@ async def list_batches(
         .options(selectinload(InventoryBatch.hospital), selectinload(InventoryBatch.medicine))
     )
 
-    if hospital_id:
-        query = query.where(InventoryBatch.hospital_id == hospital_id)
+    if scoped_hospital_id:
+        query = query.where(InventoryBatch.hospital_id == scoped_hospital_id)
     if medicine_id:
         query = query.where(InventoryBatch.medicine_id == medicine_id)
     if search:
@@ -215,9 +222,11 @@ async def get_inventory_summary_kpis(
 ):
     from datetime import timedelta
 
-    result = await db.execute(
-        select(InventoryBatch).where(InventoryBatch.deleted_at.is_(None))
-    )
+    scoped_hospital_id = enforce_hospital_access(current_user, None)
+    stmt = select(InventoryBatch).where(InventoryBatch.deleted_at.is_(None))
+    if scoped_hospital_id:
+        stmt = stmt.where(InventoryBatch.hospital_id == scoped_hospital_id)
+    result = await db.execute(stmt)
     batches = result.scalars().all()
     today = date.today()
     cutoff_30 = today + timedelta(days=30)
@@ -259,6 +268,7 @@ async def get_batch_detail(
     """GET /inventory/batches/{batch_id} - Batch detail"""
     service = InventoryService(db)
     batch = await service.get_batch_detail(batch_id)
+    enforce_hospital_access(current_user, batch.hospital_id)
     return InventoryBatchResponse.model_validate(batch)
 
 
@@ -279,6 +289,7 @@ async def adjust_inventory(
     current_user: User = Depends(require_permission("inventory:write")),
 ) -> InventoryAdjustResponse:
     """POST /inventory/adjust - Adjust inventory"""
+    enforce_hospital_access(current_user, request.hospital_id)
     service = InventoryService(db)
     try:
         result = await service.adjust_stock(request, current_user.id)
@@ -417,9 +428,10 @@ async def get_stock_movements(
                 detail=f"Invalid movement_type: {movement_type}"
             )
 
+    scoped_hospital_id = enforce_hospital_access(current_user, hospital_id)
     service = InventoryService(db)
     items, total = await service.get_stock_movements(
-        hospital_id=hospital_id,
+        hospital_id=scoped_hospital_id,
         medicine_id=medicine_id,
         batch_id=batch_id,
         movement_type=movement_type_enum,
@@ -493,6 +505,7 @@ async def create_batch(
     current_user: User = Depends(require_permission("inventory:write")),
 ) -> InventoryBatchResponse:
     """POST /inventory/batches - Create batch"""
+    enforce_hospital_access(current_user, batch_data.hospital_id)
     service = InventoryService(db)
     try:
         batch = await service.create_batch(
@@ -529,6 +542,8 @@ async def update_batch(
 ) -> InventoryBatchResponse:
     """PATCH /inventory/batches/{batch_id} - Update batch"""
     service = InventoryService(db)
+    existing_batch = await service.get_batch_detail(batch_id)
+    enforce_hospital_access(current_user, existing_batch.hospital_id)
     try:
         batch = await service.update_batch(
             batch_id=batch_id,
@@ -562,6 +577,8 @@ async def delete_batch(
 ) -> dict:
     """DELETE /inventory/batches/{batch_id} - Delete batch"""
     service = InventoryService(db)
+    existing_batch = await service.get_batch_detail(batch_id)
+    enforce_hospital_access(current_user, existing_batch.hospital_id)
     try:
         await service.delete_batch(batch_id)
         await db.commit()
@@ -569,3 +586,144 @@ async def delete_batch(
     except (NotFoundError, ConflictError) as e:
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+# =========================================================================
+# CSV Import / Export
+# =========================================================================
+
+@router.post(
+    "/import-csv",
+    summary="Import inventory batches from CSV",
+    description="Upload a CSV file with columns: hospital_name,medicine_generic_name,batch_number,quantity,expiry_date[,unit_cost,storage_location]",
+)
+async def import_inventory_csv(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("inventory:write")),
+) -> dict:
+    """POST /inventory/import-csv - Bulk import batches cleanly in a transaction."""
+    raw = await file.read()
+    try:
+        content = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="CSV file must be UTF-8 encoded")
+
+    reader = csv.DictReader(io.StringIO(content))
+    if not reader.fieldnames:
+        raise HTTPException(status_code=400, detail="CSV file is empty or missing header row")
+
+    hospitals = {h.name.strip().lower(): h for h in (await db.execute(select(Hospital).where(Hospital.deleted_at.is_(None)))).scalars().all()}
+    medicines = {m.generic_name.strip().lower(): m for m in (await db.execute(select(Medicine).where(Medicine.deleted_at.is_(None)))).scalars().all()}
+
+    service = InventoryService(db)
+    imported = 0
+    errors = []
+
+    for row_num, row in enumerate(reader, start=2):
+        h_name = (row.get("hospital_name") or "").strip()
+        m_name = (row.get("medicine_generic_name") or row.get("medicine_name") or "").strip()
+        batch_no = (row.get("batch_number") or "").strip()
+        qty_str = (row.get("quantity") or row.get("quantity_on_hand") or "").strip()
+        exp_str = (row.get("expiry_date") or "").strip()
+
+        hospital = hospitals.get(h_name.lower())
+        if not hospital and current_user.hospital_id and not h_name:
+            hospital = next((h for h in hospitals.values() if h.id == current_user.hospital_id), None)
+        medicine = medicines.get(m_name.lower())
+
+        if not hospital:
+            errors.append({"row": row_num, "error": f"Unknown hospital '{h_name}'"})
+            continue
+        try:
+            enforce_hospital_access(current_user, hospital.id)
+        except HTTPException as exc:
+            errors.append({"row": row_num, "error": exc.detail})
+            continue
+
+        if not medicine:
+            errors.append({"row": row_num, "error": f"Unknown medicine '{m_name}'"})
+            continue
+        if not batch_no:
+            errors.append({"row": row_num, "error": "Missing batch_number"})
+            continue
+        try:
+            qty = int(qty_str)
+            if qty <= 0:
+                raise ValueError("Quantity must be positive")
+            exp_date = date.fromisoformat(exp_str)
+            unit_cost = Decimal(row["unit_cost"].strip()) if row.get("unit_cost") else None
+        except Exception as exc:
+            errors.append({"row": row_num, "error": f"Invalid numeric/date value: {exc}"})
+            continue
+
+        try:
+            await service.create_batch(
+                hospital_id=hospital.id,
+                medicine_id=medicine.id,
+                batch_number=batch_no,
+                quantity_on_hand=qty,
+                expiry_date=exp_date,
+                unit_cost=unit_cost,
+                storage_location=(row.get("storage_location") or "Central Pharmacy").strip(),
+            )
+            imported += 1
+        except Exception as exc:
+            errors.append({"row": row_num, "error": str(exc)})
+
+    await db.commit()
+    return {
+        "imported": imported,
+        "failed": len(errors),
+        "errors": errors[:50],
+    }
+
+
+@router.get(
+    "/export-csv",
+    summary="Export inventory batches as CSV",
+)
+async def export_inventory_csv(
+    hospital_id: Optional[UUID] = Query(None),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_permission("inventory:read")),
+):
+    scoped_hospital_id = enforce_hospital_access(current_user, hospital_id)
+    query = (
+        select(InventoryBatch)
+        .where(InventoryBatch.deleted_at.is_(None))
+        .options(selectinload(InventoryBatch.hospital), selectinload(InventoryBatch.medicine))
+        .order_by(InventoryBatch.expiry_date.asc())
+    )
+    if scoped_hospital_id:
+        query = query.where(InventoryBatch.hospital_id == scoped_hospital_id)
+    batches = (await db.execute(query)).scalars().all()
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "batch_number", "hospital_name", "medicine_generic_name", "strength",
+        "quantity_on_hand", "quantity_reserved", "available_quantity",
+        "expiry_date", "unit_cost", "storage_location",
+    ])
+    for b in batches:
+        avail = max(0, (b.quantity_on_hand or 0) - (b.quantity_reserved or 0))
+        writer.writerow([
+            b.batch_number,
+            b.hospital.name if b.hospital else str(b.hospital_id),
+            b.medicine.generic_name if b.medicine else str(b.medicine_id),
+            b.medicine.strength if b.medicine else "",
+            b.quantity_on_hand,
+            b.quantity_reserved,
+            avail,
+            b.expiry_date.isoformat(),
+            float(b.unit_cost or 0),
+            b.storage_location or "",
+        ])
+    buf.seek(0)
+    filename = f"medichain_inventory_{date.today().isoformat()}.csv"
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )

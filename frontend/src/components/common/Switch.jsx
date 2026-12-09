@@ -1,25 +1,25 @@
+import React, { forwardRef } from 'react'
 import { clsx } from 'clsx'
-import { forwardRef } from 'react'
 
-/**
- * Switch component - a toggle switch for boolean values
- */
-export const Switch = forwardRef(function Switch({
-  checked,
-  defaultChecked,
-  onChange,
-  disabled = false,
-  required = false,
-  name,
-  value,
-  id,
-  className = '',
-  label,
-  description,
-  size = 'md',
-  ...props
-}, ref) {
-  const inputId = id || `switch-${Math.random().toString(36).substr(2, 9)}`
+export const Switch = forwardRef(function Switch(
+  {
+    checked,
+    defaultChecked,
+    onChange,
+    disabled = false,
+    required = false,
+    name,
+    value,
+    id,
+    className = '',
+    label,
+    description,
+    size = 'md',
+    ...props
+  },
+  ref
+) {
+  const inputId = id || `switch-${Math.random().toString(36).slice(2, 9)}`
   const [isChecked, setIsChecked] = React.useState(defaultChecked || false)
   const controlled = checked !== undefined
 
@@ -40,15 +40,15 @@ export const Switch = forwardRef(function Switch({
   }
 
   const thumbSizeClasses = {
-    sm: 'w-4 h-4',
-    md: 'w-5 h-5',
-    lg: 'w-6 h-6',
+    sm: 'w-3.5 h-3.5',
+    md: 'w-4 h-4',
+    lg: 'w-5 h-5',
   }
 
   const thumbTranslateClasses = {
-    sm: 'translate-x-4',
+    sm: 'translate-x-3.5',
     md: 'translate-x-5',
-    lg: 'translate-x-6',
+    lg: 'translate-x-7',
   }
 
   return (
@@ -72,18 +72,17 @@ export const Switch = forwardRef(function Switch({
         <label
           htmlFor={inputId}
           className={clsx(
-            'relative inline-flex items-center cursor-pointer transition-colors duration-200',
-            'rounded-full border-2',
+            'relative inline-flex items-center px-0.5 cursor-pointer transition-colors duration-150 rounded-full border',
             currentChecked
-              ? 'bg-primary-500 border-primary-500'
-              : 'bg-neutral-200 dark:bg-neutral-700 border-neutral-300 dark:border-neutral-600',
+              ? 'bg-[#C87555] border-[#B26244]'
+              : 'bg-[#F0E5D8] border-[#D1C3B3]',
             disabled && 'opacity-50 cursor-not-allowed',
             sizeClasses[size]
           )}
         >
           <span
             className={clsx(
-              'inline-block rounded-full bg-white shadow-lg transform transition-transform duration-200',
+              'inline-block rounded-full bg-white shadow-sm transform transition-transform duration-150',
               currentChecked && thumbTranslateClasses[size],
               thumbSizeClasses[size]
             )}
@@ -92,14 +91,14 @@ export const Switch = forwardRef(function Switch({
         </label>
       </div>
       {(label || description) && (
-        <div className="flex-1 min-w-0 pt-1">
+        <div className="flex-1 min-w-0 pt-0.5">
           {label && (
-            <label htmlFor={inputId} className="text-sm font-medium text-neutral-900 dark:text-white">
+            <label htmlFor={inputId} className="text-sm font-medium text-[#221A1D]">
               {label}
             </label>
           )}
           {description && (
-            <p id={`${inputId}-desc`} className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
+            <p id={`${inputId}-desc`} className="text-xs text-[#5B5052] mt-0.5">
               {description}
             </p>
           )}

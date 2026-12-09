@@ -139,12 +139,12 @@ class Supplier(BaseModel):
     inventory_batches: Mapped[List["InventoryBatch"]] = relationship(
         "InventoryBatch",
         back_populates="supplier",
-        lazy="selectin",
+        lazy="select",
     )
     procurements: Mapped[List["Procurement"]] = relationship(
         "Procurement",
         back_populates="supplier",
-        lazy="selectin",
+        lazy="select",
     )
 
     __table_args__ = (

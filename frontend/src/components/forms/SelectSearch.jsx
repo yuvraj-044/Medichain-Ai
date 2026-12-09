@@ -192,7 +192,7 @@ export function SelectSearch({
   const dropdownContent = isOpen ? createPortal(
     <div
       ref={dropdownRef}
-      className="fixed z-50 mt-1 w-full max-h-60 overflow-auto bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-600 rounded-lg shadow-lg"
+      className="fixed z-50 mt-1 w-full max-h-60 overflow-auto bg-white border border-[#E4D9CB] rounded-xl shadow-lg"
       style={{ width: inputRef.current?.offsetWidth }}
     >
       {loading && (
@@ -214,9 +214,9 @@ export function SelectSearch({
             role="option"
             aria-selected={index === highlightedIndex}
             className={clsx(
-              'px-4 py-2 cursor-pointer',
-              index === highlightedIndex && 'bg-primary-50 dark:bg-primary-900/30',
-              'hover:bg-neutral-100 dark:hover:bg-neutral-800'
+              'px-4 py-2 cursor-pointer text-sm text-[#221A1D]',
+              index === highlightedIndex && 'bg-[#F0E5D8] text-[#542B35] font-medium',
+              'hover:bg-[#FAF7F2]'
             )}
             onClick={() => selectOption(option)}
             onMouseEnter={() => setHighlightedIndex(index)}

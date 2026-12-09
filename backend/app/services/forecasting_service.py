@@ -300,7 +300,8 @@ class ForecastingService:
         hospital_id: UUID,
         medicine_id: UUID,
         horizon_days: int = 30,
-        model: str = "ensemble"
+        model: str = "ensemble",
+        history_days: int = 90,
     ) -> RiskAssessment:
         """
         Perform complete stockout risk assessment.
@@ -310,13 +311,14 @@ class ForecastingService:
             medicine_id: Medicine UUID
             horizon_days: Forecast horizon
             model: Forecasting model
+            history_days: Historical consumption days to evaluate
 
         Returns:
             RiskAssessment with complete risk analysis
         """
         # Generate forecast
         forecast, _ = await self.generate_forecast(
-            hospital_id, medicine_id, horizon_days, model
+            hospital_id, medicine_id, horizon_days, model, history_days=history_days
         )
 
         # Get current stock and safety stock

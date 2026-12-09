@@ -25,10 +25,10 @@ function ProtectedRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-neutral-50 dark:bg-neutral-950 gap-3">
-        <div className="w-8 h-8 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
-        <p className="font-mono text-xs uppercase tracking-widest text-neutral-500">
-          Initializing MediChain Telemetry...
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#FAF7F2] gap-3">
+        <div className="w-8 h-8 border-2 border-[#C87555] border-t-transparent rounded-full animate-spin" />
+        <p className="text-xs font-semibold uppercase tracking-widest text-[#542B35]">
+          Loading MediChain AI...
         </p>
       </div>
     )
